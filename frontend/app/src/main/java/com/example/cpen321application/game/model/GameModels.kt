@@ -3,6 +3,7 @@ package com.example.cpen321application.game.model
 import com.example.cpen321application.game.capitalized
 import com.example.cpen321application.game.dto.GameDetailsResponse
 import com.example.cpen321application.game.dto.GameDto
+import com.example.cpen321application.game.dto.GamePlayerDto
 import com.example.cpen321application.game.formatDayTime
 import com.example.cpen321application.game.formatGameTime
 import com.example.cpen321application.game.parseInstant
@@ -64,7 +65,9 @@ data class GameDetails(
     val pendingRequests: Int,
     val joinRequestStatus: String?,
     val state: GameState,
-    val ratingClosesAt: Instant? = null
+    val ratingClosesAt: Instant? = null,
+    // only for the organizer: players who left after the game started, they still count and can be marked no-shows
+    val leftPlayers: List<GamePlayer> = emptyList()
 ) {
     val spotsLeft get() = (maxPlayers - playerCount).coerceAtLeast(0)
     val isCancelled get() = state == GameState.Cancelled
@@ -126,15 +129,18 @@ fun GameDetailsResponse.toGameDetails(game: GameDto): GameDetails {
         skillLevel = game.skillLevel.capitalized(),
         location = game.toLocation(),
         description = game.description?.takeIf { it.isNotBlank() },
-        players = players.orEmpty().map { GamePlayer(it.userId, it.firstName, it.lastName, it.noShow) },
+        players = players.orEmpty().map { it.toGamePlayer() },
         playerCount = game.playerCount,
         maxPlayers = game.maxPlayers,
         pendingRequests = pendingRequests ?: 0,
         joinRequestStatus = joinRequestStatus,
         state = gameState(game.status, game.hasStarted),
-        ratingClosesAt = game.ratingClosesAt?.let { parseInstant(it) }
+        ratingClosesAt = game.ratingClosesAt?.let { parseInstant(it) },
+        leftPlayers = leftPlayers.orEmpty().map { it.toGamePlayer() }
     )
 }
+
+private fun GamePlayerDto.toGamePlayer() = GamePlayer(userId, firstName, lastName, noShow)
 
 fun GameDto.toGameInfoForm() = GameInfoForm(
     sport = sport,

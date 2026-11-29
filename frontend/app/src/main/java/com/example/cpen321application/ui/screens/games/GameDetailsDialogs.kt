@@ -87,7 +87,9 @@ internal fun ConfirmActionDialog(
 }
 
 /*  marks the game completed: every player starts ticked as having shown up and the
-    organizer unticks anyone who didn't. The organizer isn't listed, they're the one marking it
+    organizer unticks anyone who didn't. Players who left after the start are listed under
+    them as having left, without a tick, and are always sent as no-shows. The organizer
+    isn't listed, they're the one marking it
  */
 @Composable
 internal fun CompleteGameDialog(
@@ -119,15 +121,34 @@ internal fun CompleteGameDialog(
                         }
                     )
                 }
+                details.leftPlayers.forEach { LeftPlayerRow(it) }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(noShowUserIds.toList()) }) { Text(text.confirm) }
+            TextButton(onClick = {
+                onConfirm(noShowUserIds.toList() + details.leftPlayers.map { it.userId })
+            }) { Text(text.confirm) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(text.dismiss) }
         }
     )
+}
+
+// a player who left after the start, with "Left the game" under their name and no tick
+@Composable
+private fun LeftPlayerRow(player: GamePlayer) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Avatar(text = player.initial, size = 32.dp, fontSize = 13)
+        Column {
+            Text(text = player.fullName, color = SportsOnSurface, fontSize = 16.sp)
+            Text(text = "Left the game", color = SportsOnSurfaceVariant, fontSize = 12.sp)
+        }
+    }
 }
 
 // a player with a tick for having shown up, the whole row toggles it

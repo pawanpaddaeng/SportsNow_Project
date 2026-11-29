@@ -403,16 +403,29 @@ export async function cancelGame(gameId: number, userId: number): Promise<Cancel
   });
 }
 
+/*  everyone who played in a game: its players, and anyone who left after it started,
+    whose approved join request is kept as the record that they were in it. Leaving
+    before the start cancels the request and removing a player declines it, so they
+    aren't counted. Takes the game id twice. UNION drops anyone in both
+ */
+const PLAYED_USER_IDS = `
+  SELECT user_id FROM game_players WHERE game_id = ?
+  UNION
+  SELECT user_id FROM join_requests WHERE game_id = ? AND status = 'approved'`;
+
 // why the organizer can't mark a game completed: as for edits, or it hasn't started or is already completed
 export type CompleteGameProblem = OrganizedGameProblem | 'not_started' | 'completed';
 
 export type CompleteGameResult = { ok: true } | { ok: false; problem: CompleteGameProblem };
 
 /*  the organizer marks their game completed once it has started, with the players who
-    didn't show up. Players can then leave it, the organizer included. An id that isn't
-    a player is skipped since they may have left meanwhile, and the organizer can't be a
-    no-show. The game stays locked until the end so a concurrent cancel or leave can't
-    change it in between
+    didn't show up. Players can then leave it, the organizer included. Attendance is
+    written for the players still in the game and for anyone who left after it started,
+    whose join request stays approved (see leaveGame), so leaving mid-game can't take a
+    game, or a no-show, off a player's score. Anyone who left after the start is always a
+    no-show, whether or not noShowUserIds lists them. An id that was never a player is
+    skipped, and the organizer can't be a no-show (they can't leave a game that's still on).
+    The game stays locked until the end so a concurrent cancel or leave can't change it in between
  */
 export async function completeGame(
   gameId: number,
@@ -426,16 +439,17 @@ export async function completeGame(
     if (!locked.game.hasStarted) return { ok: false, problem: 'not_started' };
 
     // kept apart from game_players so leaving the game doesn't erase it from a player's score
-    const noShow = noShowUserIds.length > 0
-      ? `p.user_id <> ? AND p.user_id IN (${placeholders(noShowUserIds.length)})`
+    const listed = noShowUserIds.length > 0
+      ? `(p.user_id <> ? AND p.user_id IN (${placeholders(noShowUserIds.length)}))`
       : 'FALSE';
+    const hasLeft = 'NOT EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = g.game_id AND gp.user_id = p.user_id)';
+    const noShow = `${listed} OR ${hasLeft}`;
     await executeWrite(
       `INSERT INTO game_attendance (game_id, user_id, no_show, played_at)
-       SELECT p.game_id, p.user_id, ${noShow}, g.starts_at
-       FROM game_players p
-       JOIN games g ON g.game_id = p.game_id
-       WHERE p.game_id = ?`,
-      [...(noShowUserIds.length > 0 ? [userId, ...noShowUserIds] : []), gameId],
+       SELECT g.game_id, p.user_id, ${noShow}, g.starts_at
+       FROM (${PLAYED_USER_IDS}) p
+       JOIN games g ON g.game_id = ?`,
+      [...(noShowUserIds.length > 0 ? [userId, ...noShowUserIds] : []), gameId, gameId, gameId],
       connection,
     );
     await executeWrite(
@@ -459,7 +473,8 @@ export type LeaveGameResult =
   | { ok: false; problem: LeaveGameProblem };
 
 /*  removes the user from the game's players. A player can leave at any time, even
-    mid-game. The organizer can only leave once the game is cancelled or completed.
+    mid-game, but once it started they still count as having played it (see
+    completeGame) and the organizer can still mark them a no-show. The organizer can only leave once the game is cancelled or completed.
     Leaving a game that's cancelled or completed just takes it off their Home screen.
     Leaving before the game starts marks the player's approved join request cancelled
     so they can ask to join again. When the last player leaves the game is deleted,
@@ -621,6 +636,24 @@ export async function getGamePlayers(gameId: number): Promise<GamePlayer[]> {
      LEFT JOIN game_attendance a ON a.game_id = p.game_id AND a.user_id = p.user_id
      WHERE p.game_id = ?
      ORDER BY p.joined_at, u.user_id`,
+    [gameId],
+  );
+  return rows.map(toPlayer);
+}
+
+/*  the players who left the game after it started (see PLAYED_USER_IDS), in the order
+    they were approved. They still count for the game, so the organizer can mark them
+    no-shows when completing it
+ */
+export async function getLeftPlayers(gameId: number): Promise<GamePlayer[]> {
+  const rows = await selectRows<GamePlayerRow>(
+    `SELECT u.user_id, u.first_name, u.last_name, COALESCE(a.no_show, FALSE) AS no_show
+     FROM join_requests r
+     JOIN users u ON u.user_id = r.user_id
+     LEFT JOIN game_attendance a ON a.game_id = r.game_id AND a.user_id = r.user_id
+     WHERE r.game_id = ? AND r.status = 'approved'
+       AND NOT EXISTS (SELECT 1 FROM game_players p WHERE p.game_id = r.game_id AND p.user_id = r.user_id)
+     ORDER BY r.responded_at, u.user_id`,
     [gameId],
   );
   return rows.map(toPlayer);

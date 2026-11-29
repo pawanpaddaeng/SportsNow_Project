@@ -4,6 +4,7 @@
 
 | **Change Date**   | **Modified Sections** | **Rationale** |
 | ----------------- | --------------------- | ------------- |
+| Nov 29, 2026 | 3.4, 4.1 | Following CP3 and peer review feedback, a player who leaves a game after it starts can no longer avoid a no-show or ratings. Completing a game now records attendance for anyone who left after the start as well as the players still in it, and `GET /api/games/{gameId}` gives the organiser those players (`left_players`). They are always recorded as no-shows, and the Mark as Completed dialog lists them as having left, without a tick box. Leave Game in 3.4 now says what leaving after the start does. |
 | Nov 25, 2026 | 3.1, 4.1 | Game chat messages now send a push notification to the game's players and organiser who don't have the chat open, as Feature 2 and Receive Message already said; before, only friend chats did. Tapping it opens the game's chat. The `send_message` interface in 4.1 now says so. Each badge on the user's own profile now shows a short line saying how to earn it, so players know what to do for the ones they don't have yet. |
 | Nov 18, 2026 | 3.5 (Use Case 3) | Failure scenarios 6a and 7a of Create Game now match the app. When no address is found (6a), the location is shown as "Dropped pin" with its coordinates, and the Game Organiser can confirm it or move the pin. When a compulsory field or the location is missing (7a), the fields are marked with \* and "Create game" stays disabled until they are filled in, so no error message is needed. |
 | Nov 18, 2026 | 3.4, 4.1 | Remove Friend is built (issue #75). Added `DELETE /api/friends/{userId}` to Friend and `deleteFriendChat` to Chat. Removing a friend ends the friendship for both users and deletes the chat they shared with all its messages, so if they become friends again `createFriendChat` opens a new, empty chat instead of reusing the old one. The other user isn't notified. In the app, each friend on the Friends tab has a Remove friend option that asks the user to confirm first. |
@@ -95,7 +96,7 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 #### - Use cases for Feature 6 Game Discovery: 
 24. Discover Game: A player finds games happening nearby. The system uses the player’s location, or a place they choose on the map, to show nearby games and their information, and the player can filter the list by sport.
 25. Join Game: A player views the details of a game and sends a request to join it, stating their skill level, how often they play, and an optional message. 
-26. Leave Game: A player who has joined a game withdraws from it before it starts. 
+26. Leave Game: A player who has joined a game withdraws from it. Leaving before the game starts frees their spot. A player who leaves after it starts is still recorded for the game, as a no-show, so leaving can't avoid the penalty.
 27. View Upcoming Games: A user views the upcoming games they organise and the games they have joined.
 
 
@@ -312,8 +313,8 @@ All front-end to back-end interfaces are HTTP/REST calls that send and return JS
             - **Purpose**: Returns the games the user organises and the games they have joined.
         3. `GET /api/games/discover?lat=&lng=` → `200 { games }` or `200 { msg: "no_games" }`
             - **Purpose**: Returns the nearby games the user can join, closest first.
-        4. `GET /api/games/{gameId}` → `200 { game, organizer, players, viewer_role, chat_id }`
-            - **Purpose**: Returns a game's details, its players, and what the signed in user can do with it.
+        4. `GET /api/games/{gameId}` → `200 { game, organizer, players, viewer_role, chat_id, left_players }`
+            - **Purpose**: Returns a game's details, its players, and what the signed in user can do with it. The organiser also gets `left_players`, the players who left after the game started, which the Mark as Completed dialog lists as no-shows.
         5. `PUT /api/games/{gameId}` body same as create → `200 { game }`
             - **Purpose**: Lets the organiser edit the details of their game. Moving the start time clears its start reminder, so the players are reminded again before the new time.
         6. `POST /api/games/{gameId}/cancel` → `200 { game }`
@@ -325,9 +326,9 @@ All front-end to back-end interfaces are HTTP/REST calls that send and return JS
         9. `PATCH /api/games/{gameId}/join-requests/{requestId}` body `{ decision: "approve" | "decline" }` → `200 { game }`
             - **Purpose**: Lets the organiser approve or decline a join request and notifies the requester with `notifyUser` either way.
         10. `POST /api/games/{gameId}/complete` body `{ no_show_user_ids }` (optional) → `200 { game }`
-            - **Purpose**: Lets the organiser mark a game that has started as completed, recording the players who didn't show up and when it was completed, and notifies its players to rate each other within 1 day. Fails with `game_not_started` before the start time. Each game the app receives carries `rating_closes_at`, 1 day after it was completed, so it only offers Rate Players while rating is open.
+            - **Purpose**: Lets the organiser mark a game that has started as completed, recording the players who didn't show up and when it was completed, and notifies its players to rate each other within 1 day. Attendance is recorded for the game's players and for anyone who left after it started, found by their join request, which stays approved once the game starts. Anyone who left after the start is always recorded as a no-show, so leaving mid-game doesn't avoid the penalty. Fails with `game_not_started` before the start time. Each game the app receives carries `rating_closes_at`, 1 day after it was completed, so it only offers Rate Players while rating is open.
         11. `POST /api/games/{gameId}/leave` → `200 { game, game_deleted }`
-            - **Purpose**: Lets a player leave a game and tells the organiser if the game is still on. The organiser can't leave a game that is still on and must cancel or complete it instead (`organizer_must_cancel`, `organizer_must_complete`). The last player to leave a cancelled or completed game deletes it, and `game_deleted` is then true.
+            - **Purpose**: Lets a player leave a game and tells the organiser if the game is still on. A player who leaves after the start still counts when the game is completed (see complete game). The organiser can't leave a game that is still on and must cancel or complete it instead (`organizer_must_cancel`, `organizer_must_complete`). The last player to leave a cancelled or completed game deletes it, and `game_deleted` is then true.
         12. `DELETE /api/games/{gameId}/players/{userId}` → `200 { game }`
             - **Purpose**: Lets the organiser remove a player from their game before it starts, and notifies the player, who can send a new join request later.
         13. `POST /api/games/{gameId}/invites` body `{ friend_ids }` → `201 { msg: "success" }`
