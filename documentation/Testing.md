@@ -1207,7 +1207,7 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
     | 3. Organiser accepts it. | Click the button "Approve". |
     | 4. System adds the player to the game and notifies them. | Wait until "Alex Asker" is not on the screen.<br>Check that "No join requests right now. You'll get a notification when someone asks to join." and "2/10 players" are on the screen.<br>Click the button "Back", and wait until "Players · 2/10" is on the screen.<br>Click "See all", and check that "Alex Asker" is in the list of players. |
 
-    Badges aren't built yet, so the request shows the player's rating, skill level and how often they play. The seed script saves Alex's request straight to the database, so no notification is sent for it, and the test opens it from the game. Alex's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
+    The request card shows the player's rating, skill level and how often they play. Their games played and badges are on their profile, which opens when the organiser taps them. The seed script saves Alex's request straight to the database, so no notification is sent for it, and the test opens it from the game. Alex's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
 
   - **Test Logs:**
     ```

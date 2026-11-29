@@ -41,9 +41,9 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 
 2. Chat: Friends can chat in a real-time direct chat, and each game has a temporary real-time chat room for its players and organiser, which is closed after the game ends. A user can send messages, read the earlier messages in a chat, and receive new messages live while the chat is open, or as a push notification when it is not.
 
-3. Friend System: A user can search for other users and send, accept, or decline friend requests. Requests waiting for an answer are listed on a Friend Requests screen, opened from the top of the Notifications screen, and the sender is notified only when their request is accepted. A user can remove a friend. A user can view a friend’s profile, badges, and upcoming games, and can invite them to games.
+3. Friend System: A user can search for other users and send, accept, or decline friend requests. Requests waiting for an answer are listed on a Friend Requests screen, opened from the top of the Notifications screen, and the sender is notified only when their request is accepted. A user can remove a friend. A user can view a friend’s profile, with their reputation score, games played and badges, and can invite them to games.
 
-4. Player Reputation and Statistics: After each game, players rate each other on punctuality, sportsmanship, skill, and reliability, along with an overall rating, and the organiser marks players who did not show up. Our algorithm computes a reputation score out of 6, adjusting for the number of ratings, giving recent games more weight, counting unusual games less, and penalising no-shows. A player with no ratings shows “Not rated yet” instead of a score. The score updates after every game and is shown to organisers reviewing join requests. Milestones and badges are awarded automatically: “10 Games Completed”, “5 Games in One Week”, “Reliable Player”, “Always On Time”, and “Hosted 5 Games”. Badges are displayed on the user’s profile, where each also shows a short line saying how to earn it.
+4. Player Reputation and Statistics: After each game, players rate each other on punctuality, sportsmanship, skill, and reliability, along with an overall rating, and the organiser marks players who did not show up. Our algorithm computes a reputation score out of 6, adjusting for the number of ratings, giving recent games more weight, counting unusual games less, and penalising no-shows. A player with no ratings shows “Not rated yet” instead of a score. The score updates after every game and is shown to organisers reviewing join requests. Nine badges are awarded automatically and kept once earned: First Whistle (join a game), Game Maker (host a game), Squad Up (add a friend), Fair Judge (rate your teammates), Regular (play 10 games), Veteran (play 50 games), Social Butterfly (have 10 friends), MVP (a score of 5 or more after at least 10 ratings) and Mega MVP (10 ratings with 6/6 in every category). The user’s own profile shows every badge, each with a short line saying how to earn it, and any player’s profile shows the badges they earned.
 
 5. Game Planning: A user can create a game by specifying the sport, title, date, start time, max players, skill level, and an optional description. The user picks the game location on a map using the Google Maps API. Every player who wants to join must send a join request that the organiser approves. The organiser can then review join requests, each shown with the player’s rating, history, and badges, and can accept or reject each one. The join request list updates live as new requests arrive. The Game Organiser can also invite friends and edit or cancel the game. The organiser and players get a reminder about 1 hour before the game starts. Join requests and their answers, invites and start reminders are sent as push notifications and also listed on a Notifications screen, where tapping one opens the screen to act on it, and a badge on the Notifications tab counts the unread ones and the friend requests waiting for an answer.
 
@@ -76,7 +76,7 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 10. Accept Friend Request: A user opens the Friend Requests screen from the Notifications screen and accepts a friend request sent to them. The two users become friends and the sender is notified.
 11. Decline Friend Request: A user opens the Friend Requests screen from the Notifications screen and declines a friend request sent to them. The sender is not notified.
 12. Remove Friend: A user removes someone from their list of friends after confirming. The friendship ends for both of them and their chat, with its messages, is deleted.
-13. View Friend Profile: A user views a friend’s profile, including their badges and upcoming games.
+13. View Friend Profile: A user opens a friend’s profile from their friend list and sees the friend’s reputation score, games played and badges.
 
 #### - Use cases for Feature 4 Player Reputation and Statistics: 
 14. Rate Players: After a game has finished, a user rates the other players. The user selects a player and rates them on punctuality, sportsmanship, skill, and reliability, along with an overall rating.
@@ -356,12 +356,14 @@ All front-end to back-end interfaces are HTTP/REST calls that send and return JS
             - **Purpose**: Records a user's rating of another player after a finished game. A player can only be rated once per game, and only within 1 day of the game being marked completed (`rating_closed` after that).
         3. `GET /api/users/me/stats` → `200 { reputation_score }` (`null` if not rated yet)
             - **Purpose**: Returns the signed in user's own score for their profile.
-        4. `Double getReputationScore(int userId)`
+        4. `GET /api/users/me/badges` → `200 { badges }`
+            - **Purpose**: Returns the ids of the badges the signed in user earned, in the order the app shows them, for their profile.
+        5. `Double getReputationScore(int userId)`
             - **Purpose**: Used by Game to show each requester's score on the join request list. Returns null if the player isn't rated yet.
-        5. `Reputation getReputation(int userId)`
-            - **Purpose**: Used by User's public profile to show a player's reputation score and games played. Games played counts the completed games they showed up to, from the same attendance the score uses. Its badges stay empty until badges are built.
-        6. `GET /api/users/{userId}/stats` → `200 { reputation_score, games_played, badges }` *(planned)*
-            - **Purpose**: Returns a user's reputation score, game history, and badges.
+        6. `Reputation getReputation(int userId)`
+            - **Purpose**: Used by User's public profile to show a player's reputation score and games played. Games played counts the completed games they showed up to, from the same attendance the score uses.
+        7. `List<String> getBadges(int userId)`
+            - **Purpose**: Used by `GET /api/users/me/badges` and User's public profile to get the badges a player earned, in the order the app shows them. It works out which badges the player qualifies for now from their games, friends and ratings, and saves any new ones, so a badge is never taken away. The rules are in `review/badges.ts`, with no database code.
 
 4. **Chat**
     - **Purpose**: Handles chat messages for both game chat and friend chat.
@@ -379,9 +381,9 @@ All front-end to back-end interfaces are HTTP/REST calls that send and return JS
             - **Purpose**: Used by Friend to delete two users' chat room and all its messages in the same transaction that removes the friendship. Anyone who still has it open is told `chat_not_found` and disconnected the next time a message is sent to it.
 
 5. **Friend**
-    - **Purpose**: Handles friend search, friend requests, removing friends, and viewing friends' profiles.
-    - **Rationale**: Friendships are used by friend chat, game invites and friend profiles, so one component owns them. We chose to keep it apart from User so the User component only handles accounts and profiles.
-    - **Interfaces**: Search, friend requests, the friends list, removing friends, `areFriends` and `getFriendshipStatus` are built. Friend profiles are *(planned)*.
+    - **Purpose**: Handles friend search, friend requests, the friends list, and removing friends.
+    - **Rationale**: Friendships are used by friend chat, game invites and profiles, so one component owns them. We chose to keep it apart from User so the User component only handles accounts and profiles. A friend's profile is the same public profile as any other player's (`GET /api/users/{userId}`), which uses `getFriendshipStatus` to show they're a friend.
+    - **Interfaces**:
         1. `GET /api/users/search?q=` → `200 { users }`
             - **Purpose**: Searches for users by name as the user types, returning at most 20 with the best match first. Names that start with or contain `q` come first, then similar names, so partial names and typos still find people. Each user has a `friendship_status` of `none`, `friends`, `request_sent` or `request_received`, so the app can show Add or where the request stands.
         2. `POST /api/friends/requests` body `{ user_id }` → `201 { request }`
@@ -394,11 +396,9 @@ All front-end to back-end interfaces are HTTP/REST calls that send and return JS
             - **Purpose**: Returns the user's friends, each with `chat_id`, the chat the two share, so the app opens it straight from the list.
         6. `DELETE /api/friends/{userId}` → `200 { msg: "success" }`
             - **Purpose**: Removes a friend. The friendship ends for both users and their chat is deleted with all its messages using `deleteFriendChat`, so nothing is kept if they become friends again. The other user isn't notified. Blocked for yourself (`409 own_friend`) and for a user who isn't a friend or doesn't exist (`404 not_friends`).
-        7. `GET /api/friends/{userId}` → `200 { user, badges, upcoming_games }` *(planned)*
-            - **Purpose**: Returns a friend's profile with their badges and upcoming games.
-        8. `boolean areFriends(int userId, int otherUserId)`
+        7. `boolean areFriends(int userId, int otherUserId)`
             - **Purpose**: Used by Game to check that two users are friends before an invite.
-        9. `String getFriendshipStatus(int userId, int otherUserId)`
+        8. `String getFriendshipStatus(int userId, int otherUserId)`
             - **Purpose**: Used by User's public profile to say whether the two users are friends or one has a pending request to the other, so the popup shows Add Friend or where the request stands.
 
 **Shared module: Notifications** (`backend/src/core/notifications` and `backend/src/notification`)
