@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.example.cpen321application.game.model.GameSummary
 import com.example.cpen321application.ui.components.BottomTab
 import com.example.cpen321application.ui.components.GameStateTag
-import com.example.cpen321application.ui.components.InitialAvatar
+import com.example.cpen321application.ui.components.SportAvatar
 import com.example.cpen321application.ui.components.LazyTabScreen
 import com.example.cpen321application.ui.components.Pill
 import com.example.cpen321application.ui.components.cardBackground
@@ -204,8 +204,8 @@ private fun GameCard(game: GameSummary, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // sport initial as the avatar
-        InitialAvatar(game.sport.take(1))
+        // the sport's ball as the avatar
+        SportAvatar(game.sport)
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = game.title, color = SportsOnSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
