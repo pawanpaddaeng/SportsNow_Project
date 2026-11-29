@@ -145,7 +145,7 @@ Screens only draw and report taps. They never call the server.
 
 | Folder | Contents |
 | --- | --- |
-| `components/` | Pieces used by several screens: bottom bar (with the bell's badge), back-button title bar, form fields and submit button, chips, map preview, cards, avatar circles and the sport ball avatar on game cards (`AvatarCircle.kt`, using the `ball_*` drawables the launch animation shares), request cards with their Decline/Accept buttons (`RequestCard.kt`), a list's loading bar, error and empty note (`ListStatus.kt`), `noAction` / `noActionWith` (`NoAction.kt`, the do-nothing default for every screen's `Actions` callbacks), and the player profile popup. `components/badges/` draws the badges (grey when not earned, and on the user's own Profile each with a short line saying how to earn it, `Badge.hint`), their unlock animations, the three-per-row grid and the popup an earned badge opens on Profile |
+| `components/` | Pieces used by several screens: bottom bar (with the bell's badge), back-button title bar, form fields and submit button, chips, map preview, cards, avatar circles (`AvatarCircle.kt`), each sport's ball avatar, colours and the coloured stripe on its game cards (`SportAvatar.kt`, using the `ball_*` drawables the launch animation shares), the empty-list state with the logo's balls above the message (`EmptyState.kt`), the rise-in animation for cards the first time a list loads (`RiseIn.kt`), request cards with their Decline/Accept buttons (`RequestCard.kt`), a list's loading bar, error and empty note (`ListStatus.kt`), `noAction` / `noActionWith` (`NoAction.kt`, the do-nothing default for every screen's `Actions` callbacks), and the player profile popup. `components/badges/` draws the badges (grey when not earned, and on the user's own Profile each with a short line saying how to earn it, `Badge.hint`), their unlock animations, the three-per-row grid and the popup an earned badge opens on Profile |
 | `screens/auth/` | Sign In, Sign Up |
 | `screens/home/` | Home |
 | `screens/discover/` | Discover, plus its search area and game card |
@@ -154,7 +154,7 @@ Screens only draw and report taps. They never call the server.
 | `screens/notifications/` | Notifications, with the Friend requests button at the top |
 | `screens/profile/` | Profile, Edit Profile |
 | `screens/chat/` | Chat |
-| `theme/` | Colours, fonts and the app theme |
+| `theme/` | Colours, fonts (including the logo's wordmark font, shared by the launch animation and the Home header) and the app theme |
 
 A screen with an `…Parts`, `…Sections`, `…Fields`, `…Buttons` or `…Card` file next to it was split into smaller files (e.g. Game Details' `GameDetailsButtons.kt` and `GameDetailsJoinButton.kt`, or Profile's `ProfileReputationCard.kt`). Those files belong to that screen only.
 

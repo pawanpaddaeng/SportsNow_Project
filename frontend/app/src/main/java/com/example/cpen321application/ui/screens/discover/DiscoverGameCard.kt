@@ -25,6 +25,7 @@ import com.example.cpen321application.game.model.DiscoverGame
 import com.example.cpen321application.game.spotsLeftLabel
 import com.example.cpen321application.ui.components.SportAvatar
 import com.example.cpen321application.ui.components.pillBackground
+import com.example.cpen321application.ui.components.sportStripe
 import com.example.cpen321application.ui.theme.SportsOnPrimaryContainer
 import com.example.cpen321application.ui.theme.SportsOnSurface
 import com.example.cpen321application.ui.theme.SportsOnSurfaceVariant
@@ -47,6 +48,7 @@ internal fun GameCard(rank: Int, game: DiscoverGame, onClick: () -> Unit) {
             .alpha(if (game.isFull) FULL_GAME_ALPHA else 1f)
             .clip(shape)
             .background(SportsSurfaceContainer)
+            .sportStripe(game.sport)
             .border(1.dp, SportsOutlineVariant, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
