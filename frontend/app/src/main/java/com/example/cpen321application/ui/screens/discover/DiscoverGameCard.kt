@@ -23,8 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cpen321application.game.model.DiscoverGame
 import com.example.cpen321application.game.spotsLeftLabel
-import com.example.cpen321application.ui.components.InitialAvatar
+import com.example.cpen321application.ui.components.SportAvatar
 import com.example.cpen321application.ui.components.pillBackground
+import com.example.cpen321application.ui.components.sportStripe
 import com.example.cpen321application.ui.theme.SportsOnPrimaryContainer
 import com.example.cpen321application.ui.theme.SportsOnSurface
 import com.example.cpen321application.ui.theme.SportsOnSurfaceVariant
@@ -32,7 +33,6 @@ import com.example.cpen321application.ui.theme.SportsOutlineVariant
 import com.example.cpen321application.ui.theme.SportsPrimary
 import com.example.cpen321application.ui.theme.SportsPrimaryContainer
 import com.example.cpen321application.ui.theme.SportsSurfaceContainer
-import java.util.Locale
 
 // faded look for games that are already full, on the cards and the map pins
 internal const val FULL_GAME_ALPHA = 0.5f
@@ -48,13 +48,14 @@ internal fun GameCard(rank: Int, game: DiscoverGame, onClick: () -> Unit) {
             .alpha(if (game.isFull) FULL_GAME_ALPHA else 1f)
             .clip(shape)
             .background(SportsSurfaceContainer)
+            .sportStripe(game.sport)
             .border(1.dp, SportsOutlineVariant, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // sport initial as the avatar
-            InitialAvatar(game.sport.take(1).uppercase(Locale.getDefault()))
+            // the sport's ball as the avatar
+            SportAvatar(game.sport)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(text = "$rank. ${game.title}", color = SportsOnSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Text(text = game.whenText, color = SportsOnSurfaceVariant, fontSize = 14.sp)
