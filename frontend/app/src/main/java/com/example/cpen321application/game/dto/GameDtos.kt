@@ -74,8 +74,9 @@ data class CompleteGameBody(
 
 /*  reply from GET api/games/{gameId}: msg "success" with the game, its organizer and
     players (organizer included, in join order), otherwise "not_found" or an error code.
-    viewerId is the signed in user's id. viewerRole is "organizer", "player" or "viewer". pendingRequests is only set for
-    the organizer, joinRequestStatus only for viewers (null if they never asked)
+    viewerId is the signed in user's id. viewerRole is "organizer", "player" or "viewer". pendingRequests and
+    leftPlayers (who left after the game started but still count) are only set for the organizer,
+    joinRequestStatus only for viewers (null if they never asked)
  */
 data class GameDetailsResponse(
     val msg: String?,
@@ -88,7 +89,8 @@ data class GameDetailsResponse(
     @SerializedName("join_request_status") val joinRequestStatus: String?,
     // the game's chat, null when the user isn't a player of the game
     @SerializedName("chat_id") val chatId: Int?,
-    val error: String?
+    val error: String?,
+    @SerializedName("left_players") val leftPlayers: List<GamePlayerDto>? = null
 )
 
 // reply from POST api/games: msg "success" with the created game, or an error

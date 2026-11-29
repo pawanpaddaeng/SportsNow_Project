@@ -17,6 +17,7 @@ import {
   getGameById,
   getGamePlayers,
   getGamesForUser,
+  getLeftPlayers,
   getUsersToNotify,
   leaveGame,
   removePlayer,
@@ -159,8 +160,9 @@ export function gamesRouter(): Router {
 
   /*  game details: the game with its organizer, players and what the signed in user
       can do with it. viewer_role is "organizer", "player" (joined) or "viewer".
-      pending_requests is only sent to the organizer and join_request_status
-      (null if they never asked) only to viewers, both are null otherwise. chat_id is
+      pending_requests and left_players (who left after it started but still count,
+      so the organizer can mark them no-shows) are only sent to the organizer and
+      join_request_status (null if they never asked) only to viewers, all are null otherwise. chat_id is
       null for viewers, only players can open the game's chat.
       Responds 400 invalid_request for a malformed id, 404 not_found if no game has it.
       Registered after /api/games/mine so "mine" isn't read as an id
@@ -184,6 +186,7 @@ export function gamesRouter(): Router {
         viewer_id: user.userId,
         viewer_role: role,
         pending_requests: role === 'organizer' ? await countPendingJoinRequests(gameId) : null,
+        left_players: role === 'organizer' ? (await getLeftPlayers(gameId)).map(gamePlayerJson) : null,
         join_request_status: role === 'viewer' ? await getJoinRequestStatus(gameId, user.userId) : null,
         chat_id: role === 'viewer' ? null : await getGameChatId(gameId),
       });
@@ -270,7 +273,8 @@ export function gamesRouter(): Router {
     })));
 
   /*  leave game: the signed in user stops being a player. Players can leave at any
-      time, even mid-game. The organizer can only leave once the game is cancelled or
+      time, even mid-game, but once it started they still count as having played it
+      when it's completed, and the organizer can still mark them a no-show. The organizer can only leave once the game is cancelled or
       completed (until then they cancel it, or mark it completed once it started).
       Leaving a cancelled or completed game takes it off their Home screen, and the last
       player to leave deletes it. Responds with the game after leaving, or game null and
