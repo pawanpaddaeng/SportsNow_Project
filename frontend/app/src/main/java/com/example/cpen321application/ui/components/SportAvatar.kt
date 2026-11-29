@@ -28,7 +28,8 @@ data class SportColors(
     val onAccent: Color = Color.White
 )
 
-private class SportLook(val ball: Int, val colors: SportColors)
+// a sport's ball drawable (null when it has none, e.g. "other") and its colours
+class SportLook(val ball: Int?, val colors: SportColors)
 
 // keyed by the server's sport value. The balls are the same pictures the launch animation uses
 private val SPORT_LOOKS = mapOf(
@@ -51,35 +52,30 @@ private val SPORT_LOOKS = mapOf(
 )
 
 // for "other" and any sport without its own look
-private val OTHER_SPORT_COLORS = SportColors(SportsOutline, SportsSurfaceContainer, SportsOnSurfaceVariant)
+private val OTHER_SPORT_LOOK = SportLook(null, SportColors(SportsOutline, SportsSurfaceContainer, SportsOnSurfaceVariant))
 
 // sport can be the server's value or its label, case doesn't matter
-private fun lookOf(sport: String) = SPORT_LOOKS[sport.lowercase()]
-
-// the sport's ball drawable, or null for "other"
-fun sportBall(sport: String): Int? = lookOf(sport)?.ball
-
-fun sportColors(sport: String): SportColors = lookOf(sport)?.colors ?: OTHER_SPORT_COLORS
+fun sportLook(sport: String): SportLook = SPORT_LOOKS.getOrDefault(sport.lowercase(), OTHER_SPORT_LOOK)
 
 /*  a game's sport as its ball, 40dp like an AvatarCircle unless size says otherwise.
     One without a ball (e.g. "other") falls back to its initial
  */
 @Composable
 fun SportAvatar(sport: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    val ball = sportBall(sport)
+    val ball = sportLook(sport).ball
     if (ball == null) {
         InitialAvatar(sport.take(1).uppercase(), modifier, size)
-        return
+    } else {
+        Image(
+            painter = painterResource(ball),
+            contentDescription = sport,
+            modifier = Modifier.size(size).clip(CircleShape).then(modifier)
+        )
     }
-    Image(
-        painter = painterResource(ball),
-        contentDescription = sport,
-        modifier = Modifier.size(size).clip(CircleShape).then(modifier)
-    )
 }
 
 // a 4dp bar in the sport's accent down the left edge. Put it after the card's clip so the corners stay round
 fun Modifier.sportStripe(sport: String): Modifier {
-    val accent = sportColors(sport).accent
+    val accent = sportLook(sport).colors.accent
     return drawBehind { drawRect(accent, size = Size(4.dp.toPx(), size.height)) }
 }

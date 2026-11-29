@@ -126,10 +126,11 @@ private fun rememberPulledRefresh(isRefreshing: Boolean): PulledRefresh {
     val pulled = remember { PulledRefresh() }
     val refreshing by rememberUpdatedState(isRefreshing)
     LaunchedEffect(pulled.showing) {
-        if (!pulled.showing) return@LaunchedEffect
-        delay(MIN_PULL_SPINNER_MS)
-        snapshotFlow { refreshing }.first { !it }
-        pulled.showing = false
+        if (pulled.showing) {
+            delay(MIN_PULL_SPINNER_MS)
+            snapshotFlow { refreshing }.first { !it }
+            pulled.showing = false
+        }
     }
     return pulled
 }

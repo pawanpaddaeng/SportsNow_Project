@@ -23,7 +23,7 @@ import com.example.cpen321application.ui.components.FormSubmitButton
 import com.example.cpen321application.ui.components.LabeledTextField
 import com.example.cpen321application.ui.components.PickerField
 import com.example.cpen321application.ui.components.noAction
-import com.example.cpen321application.ui.components.sportBall
+import com.example.cpen321application.ui.components.sportLook
 import com.example.cpen321application.ui.theme.*
 import java.io.Serializable
 import java.time.Instant
@@ -219,7 +219,7 @@ private fun BasicsFields(
         options = SPORTS,
         selected = draft.sport,
         onSelect = { onChange(draft.copy(sport = it)) },
-        iconFor = ::sportBall
+        iconFor = { sportLook(it).ball }
     )
 
     LabeledTextField(

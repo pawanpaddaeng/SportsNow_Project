@@ -44,7 +44,7 @@ import com.example.cpen321application.ui.components.Pill
 import com.example.cpen321application.ui.components.SportAvatar
 import com.example.cpen321application.ui.components.SurfaceCard
 import com.example.cpen321application.ui.components.cardBackground
-import com.example.cpen321application.ui.components.sportColors
+import com.example.cpen321application.ui.components.sportLook
 import com.example.cpen321application.ui.theme.*
 
 // the Game Details screen's sections, from the hero to the players
@@ -59,88 +59,69 @@ private val INFO_LABEL_WIDTH = 96.dp
 private val SCREEN_SIDE_PADDING = 16.dp
 private val SCREEN_TOP_PADDING = 8.dp
 
-/*  the top of Game Details in the sport's colour, fading to white under the hero. It runs to
-    the screen's sides and top while its content keeps the screen's padding. sport is null
-    while the game loads, the banner is plain white then
+/*  the top of Game Details in the sport's colour, fading to white under the hero. It's widened
+    and lifted past the screen's padding to reach its sides and top, while its content keeps
+    that padding. sport is null while the game loads, the banner is the plain "other" colour then
  */
 @Composable
 internal fun SportBanner(sport: String?, content: @Composable ColumnScope.() -> Unit) {
-    val fill = if (sport == null) {
-        Modifier
-    } else {
-        val color = sportColors(sport).container
-        Modifier.background(Brush.verticalGradient(0f to color, 0.7f to color, 1f to Color.White))
-    }
+    val color = sportLook(sport.orEmpty()).colors.container
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
-            .bleed(SCREEN_SIDE_PADDING, SCREEN_TOP_PADDING)
-            .then(fill)
+            .layout { measurable, constraints ->
+                val side = SCREEN_SIDE_PADDING.roundToPx()
+                val top = SCREEN_TOP_PADDING.roundToPx()
+                val width = constraints.maxWidth + 2 * side
+                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                layout(constraints.maxWidth, placeable.height - top) { placeable.place(-side, -top) }
+            }
+            .background(Brush.verticalGradient(0f to color, 0.7f to color, 1f to Color.White))
             .padding(start = SCREEN_SIDE_PADDING, end = SCREEN_SIDE_PADDING, top = SCREEN_TOP_PADDING, bottom = 20.dp),
         content = content
     )
 }
 
-// widens the element by side on both sides and lifts it by top, past its parent's padding
-private fun Modifier.bleed(side: Dp, top: Dp): Modifier = layout { measurable, constraints ->
-    val sidePx = side.roundToPx()
-    val topPx = top.roundToPx()
-    val width = constraints.maxWidth + 2 * sidePx
-    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(constraints.maxWidth, placeable.height - topPx) {
-        placeable.place(-sidePx, -topPx)
-    }
-}
-
 /*  the sport's ball next to the sport and status pills, the title and who organizes it.
     The state tag matches Home's; upcoming games show "You're in" or the spots left instead
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Hero(details: GameDetails) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         SportAvatar(details.sport, size = 72.dp)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-            HeroPills(details)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val sportColors = sportLook(details.sport).colors
+                Pill(text = details.sport, background = sportColors.accent, textColor = sportColors.onAccent)
+                if (details.state != GameState.Upcoming) GameStateTag(details.state)
+                when {
+                    details.role == GameRole.Player && !details.isCancelled && !details.isCompleted ->
+                        Pill(text = "You're in", background = SportsPrimary, textColor = Color.White, showCheck = true)
+                    details.role == GameRole.Viewer && details.state == GameState.Upcoming -> Pill(
+                        text = spotsLeftLabel(details.spotsLeft),
+                        background = SportsSurfaceContainer,
+                        textColor = SportsOnSurfaceVariant,
+                        borderColor = SportsOutlineVariant
+                    )
+                }
+            }
+
             Text(text = details.title, color = SportsOnSurface, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Organizer(details)
-        }
-    }
-}
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HeroPills(details: GameDetails) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val sportColors = sportColors(details.sport)
-        Pill(text = details.sport, background = sportColors.accent, textColor = sportColors.onAccent)
-        if (details.state != GameState.Upcoming) GameStateTag(details.state)
-        when {
-            details.role == GameRole.Player && !details.isCancelled && !details.isCompleted ->
-                Pill(text = "You're in", background = SportsPrimary, textColor = Color.White, showCheck = true)
-            details.role == GameRole.Viewer && details.state == GameState.Upcoming -> Pill(
-                text = spotsLeftLabel(details.spotsLeft),
-                background = SportsSurfaceContainer,
-                textColor = SportsOnSurfaceVariant,
-                borderColor = SportsOutlineVariant
-            )
+            if (details.role == GameRole.Organizer) {
+                Text(text = "Organized by you", color = SportsOnSurfaceVariant, fontSize = 14.sp)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Avatar(text = details.organizer.initial, size = 24.dp, fontSize = 10)
+                    Text(
+                        text = "Organized by ${details.organizer.fullName}",
+                        color = SportsOnSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                }
+            }
         }
-    }
-}
-
-// "Organized by you", or the organizer's initial and name
-@Composable
-private fun Organizer(details: GameDetails) {
-    if (details.role == GameRole.Organizer) {
-        Text(text = "Organized by you", color = SportsOnSurfaceVariant, fontSize = 14.sp)
-        return
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Avatar(text = details.organizer.initial, size = 24.dp, fontSize = 10)
-        Text(
-            text = "Organized by ${details.organizer.fullName}",
-            color = SportsOnSurfaceVariant,
-            fontSize = 14.sp
-        )
     }
 }
 

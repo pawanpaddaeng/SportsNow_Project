@@ -29,7 +29,7 @@ import com.example.cpen321application.ui.components.SelectableChip
 import com.example.cpen321application.ui.components.noAction
 import com.example.cpen321application.ui.components.noActionWith
 import com.example.cpen321application.ui.components.rememberFirstLoadAnimation
-import com.example.cpen321application.ui.components.sportBall
+import com.example.cpen321application.ui.components.sportLook
 import com.example.cpen321application.ui.theme.*
 import java.util.Locale
 
@@ -156,7 +156,7 @@ private fun SportFilter(selectedSport: String?, onSelect: (String?) -> Unit) {
                 text = label,
                 selected = sport == selectedSport,
                 onClick = { onSelect(sport) },
-                icon = sport?.let(::sportBall)
+                icon = sport?.let { sportLook(it).ball }
             )
         }
     }
