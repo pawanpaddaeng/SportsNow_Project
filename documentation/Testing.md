@@ -300,7 +300,7 @@ The tests without mocks use real users the test adds, named Alice, Ben and Olivi
 | --------- | -------- | --------- | ------------------- | ---------------------- |
 | No mocks | Organizer marks their started game completed | The organizer completes their started game | 200 | The game's `status` becomes "completed". Returns the game |
 | No mocks | A player who left after the start is still marked a no-show | Paul, an approved player, leaves the started game. The organizer opens it, then completes it with `no_show_user_ids: [Paul]` | 200 | The organizer's game details list Paul in `left_players`. Attendance is saved for the organizer (showed up) and Paul (no-show). Returns the completed game |
-| No mocks | A player who left after the start is a no-show even when not listed | Paul, an approved player, leaves the started game. The organizer completes it with no `no_show_user_ids` | 200 | Attendance is saved for the organizer (showed up) and Paul (no-show), since anyone who left after the start is a no-show. Returns the completed game |
+| No mocks | A player who left after the start is a no-show even when not listed | Paul, an approved player, leaves the started game. The organizer completes it with `no_show_user_ids: []` | 200 | Attendance is saved for the organizer (showed up) and Paul (no-show), since anyone who left after the start is a no-show. Returns the completed game |
 | No mocks | A malformed no-show list is rejected | `no_show_user_ids: ["seven"]` | 400 | The game doesn't change. Returns `{ msg: "invalid_request" }` |
 | With mocks | Organizer marks players who did not show up | `no_show_user_ids: [7, 8, 7]` | 200 | `completeGame` gets each no-show once, `[7, 8]` |
 
