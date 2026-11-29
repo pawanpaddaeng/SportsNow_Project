@@ -1,6 +1,17 @@
 import { selectRows } from '../../../src/core/db/mysql';
 import { getGameById } from '../../../src/game/db/games';
-import { addGame, addPlayer, addStartedGame, addUser, api, asUser, cleanUpAfterTests, MISSING_GAME_ID, setGameStatus } from '../helpers';
+import {
+  addApprovedPlayer,
+  addGame,
+  addPlayer,
+  addStartedGame,
+  addUser,
+  api,
+  asUser,
+  cleanUpAfterTests,
+  MISSING_GAME_ID,
+  setGameStatus,
+} from '../helpers';
 import { type ApiReply, expectGameReply } from '../../sharedHelpers';
 
 let organizerId: number;
@@ -10,6 +21,31 @@ beforeEach(async () => {
 });
 
 cleanUpAfterTests();
+
+// the organizer's started game, which Paul joined through an approved request and then left
+async function addGameAPlayerLeft(): Promise<{ gameId: number; playerId: number }> {
+  const playerId = await addUser('Paul');
+  const gameId = await addStartedGame(organizerId);
+  await addApprovedPlayer(gameId, playerId);
+  expect((await api.post(`/api/games/${gameId}/leave`).set(asUser(playerId))).status).toBe(200);
+  return { gameId, playerId };
+}
+
+// the organizer completes the game through the interface with these no-shows, and it's completed
+async function completeAsOrganizer(gameId: number, noShowUserIds: number[] = []): Promise<void> {
+  const response = await api.post(`/api/games/${gameId}/complete`).set(asUser(organizerId))
+    .send({ no_show_user_ids: noShowUserIds });
+  expectGameReply(response as ApiReply, { game_id: gameId, status: 'completed' });
+}
+
+// checks the game's saved attendance is the organizer, who showed up, and the player as a no-show
+async function expectPlayerNoShow(gameId: number, playerId: number): Promise<void> {
+  const rows = await selectRows<{ user_id: number; no_show: number }>(
+    'SELECT user_id, no_show FROM game_attendance WHERE game_id = ?', [gameId]);
+  expect(rows.map((row) => ({ userId: row.user_id, noShow: Number(row.no_show) })))
+    .toEqual(expect.arrayContaining([{ userId: organizerId, noShow: 0 }, { userId: playerId, noShow: 1 }]));
+  expect(rows).toHaveLength(2);
+}
 
 // Interface POST /api/games/{gameId}/complete
 describe('Unmocked: POST /api/games/{gameId}/complete', () => {
@@ -22,11 +58,8 @@ describe('Unmocked: POST /api/games/{gameId}/complete', () => {
     const gameId = await addStartedGame(organizerId);
     expect((await getGameById(gameId))?.status).toBe('scheduled');
 
-    // 2. mark it completed through the interface
-    const response = await api.post(`/api/games/${gameId}/complete`).set(asUser(organizerId));
-
-    // 3. check it was completed
-    expectGameReply(response as ApiReply, { game_id: gameId, status: 'completed' });
+    // 2. mark it completed through the interface, and check it was completed
+    await completeAsOrganizer(gameId);
     expect((await getGameById(gameId))?.status).toBe('completed');
   });
 
@@ -44,16 +77,48 @@ describe('Unmocked: POST /api/games/{gameId}/complete', () => {
     await addPlayer(gameId, caraId);
 
     // 2. complete it with Ben unticked, his id sent twice
-    const response = await api.post(`/api/games/${gameId}/complete`).set(asUser(organizerId))
-      .send({ no_show_user_ids: [benId, benId] });
+    await completeAsOrganizer(gameId, [benId, benId]);
 
     // 3. check who was saved as a no-show
-    expectGameReply(response as ApiReply, { game_id: gameId, status: 'completed' });
     const attendance = await selectRows<{ user_id: number; no_show: number }>(
       'SELECT user_id, no_show FROM game_attendance WHERE game_id = ?', [gameId]);
     const noShows = new Map(attendance.map((row) => [row.user_id, Number(row.no_show)]));
     expect(attendance).toHaveLength(3);
     expect(noShows).toEqual(new Map([[organizerId, 0], [benId, 1], [caraId, 0]]));
+  });
+
+  // Input: a player who didn't show up leaves the game after it started, then the organizer
+  //   completes it and marks them a no-show
+  // Expected status code: 200
+  // Expected behavior: the organizer still sees the player in left_players, and the player's
+  //   attendance is saved as a no-show, so leaving mid-game doesn't escape the penalty
+  // Expected output: { msg: "success", game } with game.status "completed"
+  test('A player who left after the start is still marked a no-show', async () => {
+    // 1. a started game that Paul left, and the organizer still sees him
+    const { gameId, playerId } = await addGameAPlayerLeft();
+    const details = await api.get(`/api/games/${gameId}`).set(asUser(organizerId));
+    expect(details.body.left_players).toEqual([
+      { user_id: playerId, first_name: 'Paul', last_name: 'Tester', no_show: false },
+    ]);
+
+    // 2. complete it marking him a no-show, and check both attendances were saved, his as a no-show
+    await completeAsOrganizer(gameId, [playerId]);
+    await expectPlayerNoShow(gameId, playerId);
+  });
+
+  // Input: a player leaves the game after it started, then the organizer completes it
+  //   without listing them as a no-show
+  // Expected status code: 200
+  // Expected behavior: the player is saved as a no-show anyway, since anyone who left after
+  //   the start is one, whatever the app sends
+  // Expected output: { msg: "success", game } with game.status "completed"
+  test('A player who left after the start is a no-show even when not listed', async () => {
+    // 1. a started game that Paul left
+    const { gameId, playerId } = await addGameAPlayerLeft();
+
+    // 2. complete it without any no-shows, and check he was saved as a no-show anyway
+    await completeAsOrganizer(gameId);
+    await expectPlayerNoShow(gameId, playerId);
   });
 
   // Input: the organizer completes their started game with a no-show id that isn't a user id

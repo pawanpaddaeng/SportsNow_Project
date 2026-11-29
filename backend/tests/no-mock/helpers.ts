@@ -101,6 +101,15 @@ export async function addPlayer(gameId: number, userId: number): Promise<void> {
   await executeWrite('INSERT INTO game_players (game_id, user_id) VALUES (?, ?)', [gameId, userId]);
 }
 
+// puts the user in the game with an approved join request, as approving their request does
+export async function addApprovedPlayer(gameId: number, userId: number): Promise<void> {
+  await executeWrite(
+    "INSERT INTO join_requests (game_id, user_id, skill_level, status) VALUES (?, ?, 'beginner', 'approved')",
+    [gameId, userId],
+  );
+  await addPlayer(gameId, userId);
+}
+
 // saves a pending join request and returns its id
 export async function addJoinRequest(gameId: number, userId: number): Promise<number> {
   const { insertId } = await executeWrite(

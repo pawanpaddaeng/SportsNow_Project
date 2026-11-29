@@ -47,8 +47,8 @@ private suspend fun reverseGeocode(context: Context, point: LatLng): Address? {
                 })
             }
         } else {
+            // the only geocoding call before Android 13, deprecated since then. Its warning is accepted
             withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION")
                 geocoder.getFromLocation(point.latitude, point.longitude, 1)?.firstOrNull()
             }
         }

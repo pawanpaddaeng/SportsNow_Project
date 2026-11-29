@@ -1,11 +1,11 @@
 package com.example.cpen321application.ui.screens.home
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -23,20 +24,33 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.cpen321application.R
+import com.example.cpen321application.game.model.GameState
 import com.example.cpen321application.game.model.GameSummary
 import com.example.cpen321application.ui.components.BottomTab
+import com.example.cpen321application.ui.components.EmptyState
 import com.example.cpen321application.ui.components.GameStateTag
-import com.example.cpen321application.ui.components.InitialAvatar
 import com.example.cpen321application.ui.components.LazyTabScreen
 import com.example.cpen321application.ui.components.Pill
+import com.example.cpen321application.ui.components.RiseIn
+import com.example.cpen321application.ui.components.SportAvatar
 import com.example.cpen321application.ui.components.cardBackground
 import com.example.cpen321application.ui.components.noAction
 import com.example.cpen321application.ui.components.noActionWith
+import com.example.cpen321application.ui.components.rememberFirstLoadAnimation
+import com.example.cpen321application.ui.components.sportStripe
 import com.example.cpen321application.ui.theme.*
+
+// faded look for completed and cancelled games
+private const val FINISHED_GAME_ALPHA = 0.6f
 
 /*  what the Home screen shows. isRefreshing shows a loading bar while the list updates,
     errorMessage is shown above the games when an update failed (the last loaded games stay visible)
@@ -65,11 +79,23 @@ data class HomeActions(
 fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Modifier) {
     var joinedExpanded by rememberSaveable { mutableStateOf(true) }
     var organizedExpanded by rememberSaveable { mutableStateOf(true) }
+    val animateCards = rememberFirstLoadAnimation(
+        hasItems = state.joinedGames.isNotEmpty() || state.organizedGames.isNotEmpty()
+    )
+    // the organized cards rise in after the joined ones that are showing
+    val joinedShown = if (joinedExpanded) state.joinedGames.size else 0
 
-    LazyTabScreen(selectedTab = BottomTab.Home, onTabSelected = actions.onTabSelected, modifier = modifier) {
+    // swiping down the list refreshes it like the refresh button, with the spinner at the top
+    LazyTabScreen(
+        selectedTab = BottomTab.Home,
+        onTabSelected = actions.onTabSelected,
+        modifier = modifier,
+        isRefreshing = state.isRefreshing,
+        onRefresh = actions.onRefresh
+    ) {
         item { HomeHeader(isRefreshing = state.isRefreshing, onRefresh = actions.onRefresh) }
 
-        refreshStatus(isRefreshing = state.isRefreshing, errorMessage = state.errorMessage)
+        refreshError(errorMessage = state.errorMessage)
 
         gameSection(
             title = "Joined Games",
@@ -77,7 +103,8 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Mo
             expanded = joinedExpanded,
             onToggle = { joinedExpanded = !joinedExpanded },
             emptyText = "You haven't joined any games yet. Check Discover for games near you.",
-            onGameClick = actions.onGameClick
+            onGameClick = actions.onGameClick,
+            animation = CardAnimation(animate = animateCards, firstIndex = 0)
         )
 
         item { Spacer(modifier = Modifier.height(4.dp)) }
@@ -88,25 +115,35 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Mo
             expanded = organizedExpanded,
             onToggle = { organizedExpanded = !organizedExpanded },
             emptyText = "You haven't organized any games yet.",
-            onGameClick = actions.onGameClick
+            onGameClick = actions.onGameClick,
+            animation = CardAnimation(animate = animateCards, firstIndex = joinedShown)
         )
 
         item { CreateGameButton(onClick = actions.onCreateGame) }
     }
 }
 
-// "SportsNow" title with the refresh button
+// the "SportsNow" wordmark like the launch logo, with the refresh button
 @Composable
 private fun HomeHeader(isRefreshing: Boolean, onRefresh: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
+        Image(
+            painter = painterResource(R.drawable.ball_basketball),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp)
+        )
         Text(
-            text = "SportsNow",
+            text = buildAnnotatedString {
+                append("Sports")
+                withStyle(SpanStyle(color = SportsPrimary)) { append("Now") }
+            },
             color = SportsOnSurface,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = SportsWordmark,
+            fontSize = 32.sp,
             modifier = Modifier.weight(1f)
         )
         IconButton(onClick = onRefresh, enabled = !isRefreshing) {
@@ -119,18 +156,8 @@ private fun HomeHeader(isRefreshing: Boolean, onRefresh: () -> Unit) {
     }
 }
 
-// thin loading bar while the games update and the error of a failed update, the current list stays visible
-private fun LazyListScope.refreshStatus(isRefreshing: Boolean, errorMessage: String?) {
-    if (isRefreshing) {
-        item(key = "refreshing") {
-            LinearProgressIndicator(
-                color = SportsPrimary,
-                trackColor = SportsPrimaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-
+// the error of a failed update, the current list stays visible
+private fun LazyListScope.refreshError(errorMessage: String?) {
     if (errorMessage != null) {
         item(key = "error") {
             Text(
@@ -149,7 +176,8 @@ private fun LazyListScope.gameSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     emptyText: String,
-    onGameClick: (GameSummary) -> Unit
+    onGameClick: (GameSummary) -> Unit,
+    animation: CardAnimation
 ) {
     item(key = "header_$title") {
         SectionHeader(title = title, count = games.size, expanded = expanded, onToggle = onToggle)
@@ -158,14 +186,21 @@ private fun LazyListScope.gameSection(
 
     if (games.isEmpty()) {
         item(key = "empty_$title") {
-            Text(text = emptyText, color = SportsOnSurfaceVariant, fontSize = 14.sp)
+            EmptyState(text = emptyText)
         }
     } else {
-        items(games, key = { "${title}_${it.id}" }) { game ->
-            GameCard(game = game, onClick = { onGameClick(game) })
+        itemsIndexed(games, key = { _, game -> "${title}_${game.id}" }) { index, game ->
+            RiseIn(index = animation.firstIndex + index, animate = animation.animate) {
+                GameCard(game = game, onClick = { onGameClick(game) })
+            }
         }
     }
 }
+
+/*  whether a section's cards rise in (only the first time Home shows games), and the
+    position of its first card on the screen so the sections rise in one after the other
+ */
+private class CardAnimation(val animate: Boolean, val firstIndex: Int)
 
 @Composable
 private fun SectionHeader(
@@ -193,19 +228,23 @@ private fun SectionHeader(
     }
 }
 
+// a coloured stripe for the sport; completed and cancelled games are faded so upcoming ones stand out
 @Composable
 private fun GameCard(game: GameSummary, onClick: () -> Unit) {
+    val finished = game.state == GameState.Completed || game.state == GameState.Cancelled
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
+            .alpha(if (finished) FINISHED_GAME_ALPHA else 1f)
             .cardBackground(SportsSurfaceContainer)
+            .sportStripe(game.sport)
             .border(1.dp, SportsOutlineVariant, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // sport initial as the avatar
-        InitialAvatar(game.sport.take(1))
+        // the sport's ball as the avatar
+        SportAvatar(game.sport)
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = game.title, color = SportsOnSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)

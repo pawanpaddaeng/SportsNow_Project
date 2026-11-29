@@ -21,11 +21,15 @@ import com.example.cpen321application.game.location.DeviceLocation
 import com.example.cpen321application.game.model.DiscoverGame
 import com.example.cpen321application.game.model.GameLocation
 import com.example.cpen321application.ui.components.BottomTab
+import com.example.cpen321application.ui.components.EmptyState
 import com.example.cpen321application.ui.components.LazyTabScreen
 import com.example.cpen321application.ui.components.RetryMessage
+import com.example.cpen321application.ui.components.RiseIn
 import com.example.cpen321application.ui.components.SelectableChip
 import com.example.cpen321application.ui.components.noAction
 import com.example.cpen321application.ui.components.noActionWith
+import com.example.cpen321application.ui.components.rememberFirstLoadAnimation
+import com.example.cpen321application.ui.components.sportLook
 import com.example.cpen321application.ui.theme.*
 import java.util.Locale
 
@@ -66,6 +70,7 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, modifier: M
     var selectedSport by rememberSaveable { mutableStateOf<String?>(null) }
     val shownGames = state.games.filter { selectedSport == null || it.sport == selectedSport }
     val sportLabel = SPORTS.firstOrNull { it.second == selectedSport }?.first
+    val animateCards = rememberFirstLoadAnimation(hasItems = state.games.isNotEmpty())
 
     LazyTabScreen(selectedTab = BottomTab.Discover, onTabSelected = actions.onTabSelected, modifier = modifier) {
         item(key = "header") {
@@ -103,7 +108,13 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, modifier: M
         }
 
         if (state.hasLoaded) {
-            gameList(games = shownGames, allGames = state.games, sportLabel = sportLabel, onGameClick = actions.onGameClick)
+            gameList(
+                games = shownGames,
+                allGames = state.games,
+                sportLabel = sportLabel,
+                animateCards = animateCards,
+                onGameClick = actions.onGameClick
+            )
         }
     }
 }
@@ -141,7 +152,12 @@ private fun SportFilter(selectedSport: String?, onSelect: (String?) -> Unit) {
     val options = listOf("All" to null) + SPORTS
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(options, key = { it.first }) { (label, sport) ->
-            SelectableChip(text = label, selected = sport == selectedSport, onClick = { onSelect(sport) })
+            SelectableChip(
+                text = label,
+                selected = sport == selectedSport,
+                onClick = { onSelect(sport) },
+                icon = sport?.let { sportLook(it).ball }
+            )
         }
     }
 }
@@ -153,11 +169,12 @@ private fun LazyListScope.gameList(
     games: List<DiscoverGame>,
     allGames: List<DiscoverGame>,
     sportLabel: String?,
+    animateCards: Boolean,
     onGameClick: (DiscoverGame) -> Unit
 ) {
     if (games.isEmpty()) {
         item(key = "empty") {
-            EmptyMessage(
+            EmptyState(
                 text = when {
                     allGames.isEmpty() -> "No games nearby right now. Check back later or organize your own game."
                     else -> "No ${sportLabel?.lowercase(Locale.getDefault()) ?: ""} games nearby. Try another sport."
@@ -182,7 +199,10 @@ private fun LazyListScope.gameList(
     }
 
     itemsIndexed(games, key = { _, game -> game.gameId }) { index, game ->
-        GameCard(rank = index + 1, game = game, onClick = { onGameClick(game) })
+        // the cards rise in one after another the first time the list loads
+        RiseIn(index = index, animate = animateCards) {
+            GameCard(rank = index + 1, game = game, onClick = { onGameClick(game) })
+        }
     }
 
     item(key = "end") {

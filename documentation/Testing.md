@@ -323,6 +323,8 @@ The tests without mocks use real users the test adds, named Alice, Ben and Olivi
 | **Group** | **Test** | **Input** | **Expected status** | **What should happen** |
 | --------- | -------- | --------- | ------------------- | ---------------------- |
 | No mocks | Organizer marks their started game completed | The organizer completes their started game | 200 | The game's `status` becomes "completed". Returns the game |
+| No mocks | A player who left after the start is still marked a no-show | Paul, an approved player, leaves the started game. The organizer opens it, then completes it with `no_show_user_ids: [Paul]` | 200 | The organizer's game details list Paul in `left_players`. Attendance is saved for the organizer (showed up) and Paul (no-show). Returns the completed game |
+| No mocks | A player who left after the start is a no-show even when not listed | Paul, an approved player, leaves the started game. The organizer completes it with `no_show_user_ids: []` | 200 | Attendance is saved for the organizer (showed up) and Paul (no-show), since anyone who left after the start is a no-show. Returns the completed game |
 | No mocks | A malformed no-show list is rejected | `no_show_user_ids: ["seven"]` | 400 | The game doesn't change. Returns `{ msg: "invalid_request" }` |
 | No mocks | Games that cannot be completed are turned down | A player who isn't the organizer, a missing game, an already completed game, and a game that hasn't started | 403, 404, 409, 409 | No game changes. Returns `forbidden`, `not_found`, `game_completed`, then `game_not_started` |
 | No mocks | Organizer marks players who did not show up | Ben and Cara play in the organizer's started game. The organizer completes it with `no_show_user_ids` holding Ben's id twice | 200 | Each player's attendance is saved once: Ben as a no-show, Cara and the organizer as having played. Returns the game with `status` "completed" |
@@ -1236,7 +1238,7 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
     | 3. Organiser accepts it. | Click the button "Approve". |
     | 4. System adds the player to the game and notifies them. | Wait until "Alex Asker" is not on the screen.<br>Check that "No join requests right now. You'll get a notification when someone asks to join." and "2/10 players" are on the screen.<br>Click the button "Back", and wait until "Players · 2/10" is on the screen.<br>Click "See all", and check that "Alex Asker" is in the list of players. |
 
-    Badges aren't built yet, so the request shows the player's rating, skill level and how often they play. The seed script saves Alex's request straight to the database, so no notification is sent for it, and the test opens it from the game. Alex's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
+    The request card shows the player's rating, skill level and how often they play. Their games played and badges are on their profile, which opens when the organiser taps them. The seed script saves Alex's request straight to the database, so no notification is sent for it, and the test opens it from the game. Alex's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
 
   - **Test Logs:**
     ```

@@ -77,12 +77,16 @@ fun GameDetailsScreen(state: GameDetailsUiState, actions: GameDetailsActions, mo
         // a cancelled, completed or started game can't be changed any more
         val canEdit = details?.role == GameRole.Organizer &&
             !details.isCancelled && !details.isCompleted && !details.hasStarted
-        BackTitleBar(title = "Game Details", onBack = actions.onBack) {
-            if (canEdit) {
-                TextButton(onClick = actions.onEdit) {
-                    Text(text = "Edit", color = SportsPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        // the title bar and the hero sit on the sport's banner
+        SportBanner(sport = details?.sport) {
+            BackTitleBar(title = "Game Details", onBack = actions.onBack) {
+                if (canEdit) {
+                    TextButton(onClick = actions.onEdit) {
+                        Text(text = "Edit", color = SportsPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
+            if (details != null) Hero(details)
         }
 
         if (details == null) {
@@ -166,7 +170,7 @@ private fun GameDetailsPopups(
     }
 }
 
-/*  the loaded game's sections, from the hero to the action buttons. onGameAction asks
+/*  the loaded game's sections under the hero, down to the action buttons. onGameAction asks
     the user to confirm the action first, onSeeAllPlayers opens the players dialog
  */
 @Composable
@@ -186,7 +190,6 @@ private fun LoadedDetails(
         )
     }
 
-    Hero(details)
     InfoCard(details)
     LocationCard(location = details.location, onDirections = { actions.onDirections(details.location) })
 

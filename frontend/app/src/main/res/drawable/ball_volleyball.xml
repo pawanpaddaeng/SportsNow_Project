@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Volleyball, in the same style as the launch animation's balls. Used by the sport avatar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <group>
+        <clip-path android:pathData="M0,24a24,24 0,1 0,48,0a24,24 0,1 0,-48,0z" />
+        <path android:pathData="M0,24a24,24 0,1 0,48,0a24,24 0,1 0,-48,0z" android:fillColor="#F7F4EC" />
+        <!-- three panels swirling out from the centre, each with a seam and a second seam inside it -->
+        <group android:pivotX="24" android:pivotY="24" android:rotation="0">
+            <path android:pathData="M24,24C26,14 33,6 42,3.5" android:strokeColor="#1F3A8A" android:strokeWidth="1.8" />
+            <path android:pathData="M29.2,12.6C35,10.6 41,11.4 48,15" android:strokeColor="#1F3A8A" android:strokeWidth="1.5" />
+        </group>
+        <group android:pivotX="24" android:pivotY="24" android:rotation="120">
+            <path android:pathData="M24,24C26,14 33,6 42,3.5" android:strokeColor="#1F3A8A" android:strokeWidth="1.8" />
+            <path android:pathData="M29.2,12.6C35,10.6 41,11.4 48,15" android:strokeColor="#1F3A8A" android:strokeWidth="1.5" />
+        </group>
+        <group android:pivotX="24" android:pivotY="24" android:rotation="240">
+            <path android:pathData="M24,24C26,14 33,6 42,3.5" android:strokeColor="#1F3A8A" android:strokeWidth="1.8" />
+            <path android:pathData="M29.2,12.6C35,10.6 41,11.4 48,15" android:strokeColor="#1F3A8A" android:strokeWidth="1.5" />
+        </group>
+        <!-- light from the top left, darker towards the far edge -->
+        <path android:pathData="M0,24a24,24 0,1 0,48,0a24,24 0,1 0,-48,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="15.6" android:centerY="14.4" android:gradientRadius="34.8"
+                    android:startColor="#47FFFFFF" android:centerColor="#00FFFFFF" android:endColor="#38000000" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

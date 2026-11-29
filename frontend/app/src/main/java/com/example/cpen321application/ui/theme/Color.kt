@@ -15,3 +15,6 @@ val SportsOutline = Color(0xFF737882)
 val SportsOutlineVariant = Color(0xFFC3C8D2)
 val SportsOnSurface = Color(0xFF1A1C20)
 val SportsOnSurfaceVariant = Color(0xFF444851)
+
+// games happening right now
+val SportsLive = Color(0xFF2E7D32)

@@ -30,15 +30,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.example.cpen321application.R
 import com.example.cpen321application.ui.theme.SportsOnSurface
 import com.example.cpen321application.ui.theme.SportsPrimary
 import com.example.cpen321application.ui.theme.SportsSurfaceContainer
+import com.example.cpen321application.ui.theme.SportsWordmark
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -95,7 +92,6 @@ private const val RING_PAD_X = 34f
 private const val RING_HEIGHT = .95f
 private const val RING_TILT_DEGREES = -12f
 
-private val Wordmark = FontFamily(Font(R.font.barlow_condensed_extrabold_italic, FontWeight.ExtraBold, FontStyle.Italic))
 
 /**
  * Full-screen launch animation. Plays once (about 1.6 s at [SPEED] 1.5) and then calls [onFinished].
@@ -150,7 +146,7 @@ fun LaunchAnimation(onFinished: () -> Unit, modifier: Modifier = Modifier) {
         translate((Random.nextFloat() - .5f) * 2 * shake, (Random.nextFloat() - .5f) * 2 * shake) {
             if (t < T_HIT) drawOrbit(t, u, centre) else drawImpact(t, u, centre, sparks)
             // before T_LOGO everything in the logo is still fully transparent
-            val style = TextStyle(fontFamily = Wordmark, fontSize = (WORD_SIZE * u).toSp())
+            val style = TextStyle(fontFamily = SportsWordmark, fontSize = (WORD_SIZE * u).toSp())
             drawLogo(t - T_LOGO, u, centre, ballPictures, textMeasurer.measure("Sports", style), textMeasurer.measure("Now", style))
         }
     }
