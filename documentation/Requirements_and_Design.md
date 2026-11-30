@@ -125,7 +125,7 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 - 5a. User clicked “Send” without typing a message.
     - 5a1. System does not send anything and keeps the chat open.
 - 6a. The message could not be sent (e.g. no internet connection).
-    - 6a1. System displays a message saying the message could not be sent and lets the user try again.
+    - 6a1. System marks the message "Not sent, check your connection" and lets the user try sending it again.
 
 
 <a id="uc2r"></a>
@@ -151,10 +151,10 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 
 
 **Failure scenario(s)**:
-- 7a. User did not give a rating for one or more categories.
-    - 7a1. System displays an error message identifying the missing ratings.
 - 4a. More than 1 day has passed since the game was marked completed.
     - 4a1. System displays "Rating for this game has closed." and does not show the players.
+- 7a. User did not give a rating for one or more categories.
+    - 7a1. System displays "Please rate: " followed by the missing categories (e.g. "Please rate: Skill, Reliability") and does not submit the rating.
 - 8a. The User already rated this player for this game.
     - 8a1. System displays "You already rated this player" and does not record a second rating.
 - 8b. The phone cannot reach the server (e.g. no internet connection).
@@ -187,13 +187,13 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 
 **Failure scenario(s)**:
 - 4a. System cannot connect to the Map API.
-    - 4a1. System displays an error message and lets the Game Organiser try again.
+    - 4a1. System turns off place search and shows "Search unavailable" in the search bar. The Game Organiser can still drag the map to drop the pin, or go back and try again later.
 - 6a. The Map API cannot determine an address for the selected location.
     - 6a1. System shows the location as "Dropped pin", with its coordinates in place of the address. The Game Organiser can confirm it or move the pin to another spot.
 - 7a. Game Organiser left a compulsory field empty or did not select a location.
-    - 7a1. System keeps the "Create game" button disabled until every compulsory field, marked with \*, is filled in and a location is selected.
-- 7b. Game Organiser entered an invalid value in any field.
-    - 7b1. System displays an error message identifying the invalid field and the reason.
+    - 7a1. System keeps the "Create Game" button disabled until every compulsory field, marked with \*, is filled in and a location is selected.
+- 7b. Game Organiser picked a start date and time that has already passed.
+    - 7b1. System displays "The game has to start in the future." under the date and time, and keeps the "Create Game" button disabled until a later time is picked.
 - 8a. The phone cannot reach the server (e.g. no internet connection).
     - 8a1. System displays "Couldn't reach the server, try again" and lets the Game Organiser try again.
 - 8b. The server fails while creating the game.
@@ -221,11 +221,11 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 
 **Failure scenario(s)**:
 - 2a. System cannot get the Player’s location (e.g. location is turned off or location access is denied).
-    - 2a1. System displays an error message and lets the Player try again or choose a place on the map.
+    - 2a1. System displays, with a "Try again" button, "SportsNow needs your location to find games near you. Allow location access, then try again." if access was denied, "Location is turned off. Turn it on in your phone's settings, then try again." if location is off, or "Couldn't find where you are yet. Wait a moment, then try again." if the phone has no location fix yet. The Player can try again or choose a place on the map.
 - 3a. No games are found nearby.
-    - 3a1. System displays a message saying no nearby games were found.
+    - 3a1. System displays "No games nearby right now. Check back later or organize your own game."
 - 5a. No nearby games are found for the selected sport.
-    - 5a1. System displays a message saying no games were found of the selected sport.
+    - 5a1. System displays "No <sport> games nearby. Try another sport." (e.g. "No tennis games nearby. Try another sport.")
 
 
 <a id="uc5r"></a>
@@ -249,7 +249,7 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 
 **Failure scenario(s)**:
 - 3a. Player did not select a skill level.
-    -  3a1. System marks the skill level as required and keeps "Send request" disabled until the Player selects it.
+    - 3a1. System marks the skill level as required and keeps "Send Request" disabled until the Player selects it.
 - 4a. The organiser cancelled the game before the request was sent.
     - 4a1. System displays "This game was cancelled" and does not send the request.
 - 4b. The game started before the request was sent.
@@ -272,7 +272,7 @@ To keep the community made up of accurately skilled players, SportsNow builds a 
 <a id="nfr2"></a>
 
 2. **Chat Responsiveness**
-    - **Description**: When a user sends a message in a game chat or friend chat, the other members who have the chat open should receive it within 1 second.
+    - **Description**: When a user sends a message in a game chat or friend chat, every other member who has the chat open should receive it within 1 second of it being sent. This holds for every message, not just on average (the slowest of the messages is what's checked), when a member sends messages one after another, as in a quick back-and-forth (tested with 20 messages in a row), and the members' phones have a working internet connection.
     - **Justification**: In Nielsen’s Response Times: The 3 Important Limits, about 1 second is the limit for the user’s flow of thought to stay uninterrupted, even though they notice the delay. Chat is a back-and-forth conversation, often used to arrange a game that is about to start, such as who is bringing the ball or where to meet. If a reply takes longer than 1 second to appear, the conversation stops feeling live and users start wondering whether their message was sent. A 1-second target keeps chat within Nielsen’s limit for an uninterrupted flow.
 
 
@@ -510,23 +510,23 @@ On the app, tapping a notification, on the Notifications screen or as a push, op
 
 ### **4.6. Use Case Sequence Diagram (5 Most Major Use Cases)**
 1. <a id="seq-uc1"></a> [**Use Case 1: Send Message**](#uc1r)\
-![Sequence Diagram UC1](images/UC1%20-%20Send%20Friend%20Message_ver5.png)
+![Sequence Diagram UC1](images/UC1%20-%20Send%20Message_ver6.png)
 <br><br>
 
 2. <a id="seq-uc2"></a> [**Use Case 2: Rate Players**](#uc2r)\
-![Sequence Diagram UC2](images/UC2%20-%20Rate%20Players_ver5.png)
+![Sequence Diagram UC2](images/UC2%20-%20Rate%20Players_ver6.png)
 <br><br>
 
 3. <a id="seq-uc3"></a> [**Use Case 3: Create Game**](#uc3r)\
-![Sequence Diagram UC3](images/UC3%20-%20Create%20Game_ver4.png)
+![Sequence Diagram UC3](images/UC3%20-%20Create%20Game_ver6.png)
 <br><br>
 
 4. <a id="seq-uc4"></a> [**Use Case 4: Discover Game**](#uc4r)\
-![Sequence Diagram UC4](images/UC4%20-%20Discover%20Game_ver5.png)
+![Sequence Diagram UC4](images/UC4%20-%20Discover%20Game_ver6.png)
 <br><br>
 
 5. <a id="seq-uc5"></a> [**Use Case 5: Join Game**](#uc5r)\
-![Sequence Diagram UC5](images/UC5%20-%20Join%20Game_ver4.png)
+![Sequence Diagram UC5](images/UC5%20-%20Join%20Game_ver6.png)
 <br><br>
 
 ### **4.7. Design of Non-Functional Requirements**
