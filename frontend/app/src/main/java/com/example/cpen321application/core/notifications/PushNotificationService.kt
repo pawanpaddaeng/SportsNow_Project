@@ -11,6 +11,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.core.session.AuthTokenStore
+import com.example.cpen321application.core.session.jwtToken
 import com.example.cpen321application.core.unexpectedErrorHandler
 import com.example.cpen321application.user.NotificationRegistration
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -54,6 +56,9 @@ class PushNotificationService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // signed out, but this device's token couldn't be deleted yet: it's the last user's notification
+        if (jwtToken == null && AuthTokenStore.load(this) == null) return
+
         // let open screens about this game reload, e.g. Join Requests on a new request
         GameEvents.publish(message.data)
         FriendEvents.publish(message.data)

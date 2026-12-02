@@ -76,6 +76,7 @@ class AppState(
     fun returnToSignIn(message: String = "Your session ended. Please sign in again.") {
         jwtToken = null
         AuthTokenStore.clear(context)
+        unregisterNotifications()
         // the next user to sign in shouldn't see this user's data
         homeState.clear()
         discoverState.clear()
@@ -104,6 +105,13 @@ class AppState(
     fun registerNotifications() {
         scope.launch {
             NotificationRegistration.register(context)
+        }
+    }
+
+    // stops this device getting the signed out user's notifications
+    fun unregisterNotifications() {
+        scope.launch {
+            NotificationRegistration.unregister()
         }
     }
 

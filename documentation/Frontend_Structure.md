@@ -31,7 +31,7 @@ cpen321application/
 | `session/Session.kt` | `Session.call` sends a request with the JWT. If the JWT expired it signs in again silently and retries once. If that fails, the app goes back to sign in |
 | `session/AuthProblem.kt` | `authProblem`: reads why the server rejected a request with 401 (`expired_token`, `invalid_token` or `no_user`), for `Session.call` |
 | `session/AuthTokenStore.kt` | Saves the JWT on the phone, encrypted with AES-256-GCM using a key in the Android Keystore |
-| `notifications/PushNotificationService.kt` | Receives Firebase push notifications and shows them. Tapping one opens the app with its data in the intent's extras, and `notificationRoute` (`navigation/NotificationLinks.kt`) picks the screen |
+| `notifications/PushNotificationService.kt` | Receives Firebase push notifications and shows them while a user is signed in. Tapping one opens the app with its data in the intent's extras, and `notificationRoute` (`navigation/NotificationLinks.kt`) picks the screen |
 | `notifications/GameEvents.kt` | Passes notifications to open screens so they reload (e.g. a new join request) |
 | `notifications/FriendEvents.kt` | Passes friend request notifications on so the Friends tab and Friend Requests reload |
 | `notifications/NotificationBadge.kt` | The number on the Notifications tab's bell (unread notifications plus friend requests waiting), read by the bottom bar on every screen |
@@ -47,7 +47,7 @@ cpen321application/
 | `model/PlayerProfile.kt` | What the profile popup shows about a player, and its converter |
 | `GoogleSignIn.kt` | Google sign in with Credential Manager, normal and silent |
 | `ProfileValidation.kt` | Checks names and birth year before saving a profile |
-| `NotificationRegistration.kt` | Sends the phone's Firebase token to the server |
+| `NotificationRegistration.kt` | Sends the phone's Firebase token to the server, and deletes the token when the user signs out or their session ends |
 
 ## game/
 
