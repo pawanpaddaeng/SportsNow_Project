@@ -8,7 +8,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 // how long a call to the server may take
@@ -17,7 +16,7 @@ private const val CALL_TIMEOUT_SECONDS = 10L
 /*  User A, the account signed in to the app on this emulator, calling the server's interface
     directly. The tests run inside the app, so they read the token the app saved when the
     tester signed in, and need nothing passed to them. Used to find User A's user_id for the
-    test's SQL, to check User B's account exists, and to tell User B who User A is
+    test's SQL, and the chat User A shares with a friend
  */
 object SignedInUser {
     private val token: String
@@ -25,22 +24,15 @@ object SignedInUser {
             ?: error("No user is signed in to the app, sign in on the emulator first")
 
     // the signed in user's user_id
-    fun userId(): Int = me().getInt("user_id")
+    fun userId(): Int = call("GET", "api/users/me", body = null).getJSONObject("user").getInt("user_id")
 
-    // the signed in user's first and last name, as other users find them in search
-    fun fullName(): String {
-        val user = me()
-        return "${user.getString("f_name")} ${user.getString("l_name")}"
-    }
-
-    private fun me(): JSONObject = call("GET", "api/users/me", body = null).getJSONObject("user")
-
-    // the user with exactly this name as search sends them, with friendship_status, null if nobody has it
-    fun findUser(name: String): JSONObject? {
-        val query = URLEncoder.encode(name, "UTF-8")
-        val users = call("GET", "api/users/search?q=$query", body = null).getJSONArray("users")
-        return (0 until users.length()).map { users.getJSONObject(it) }
+    // the chat_id of the chat the signed in user shares with their friend called name
+    fun friendChatId(name: String): Int {
+        val friends = call("GET", "api/friends", body = null).getJSONArray("friends")
+        val friend = (0 until friends.length()).map { friends.getJSONObject(it) }
             .firstOrNull { "${it.getString("first_name")} ${it.getString("last_name")}" == name }
+            ?: error("$name isn't a friend of the signed in user")
+        return friend.getInt("chat_id")
     }
 
     // calls the server as the signed in user and returns its reply, failing the test if it isn't a success

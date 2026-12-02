@@ -7,6 +7,8 @@ runs. It does two things for the tests on User A's emulator:
     that saves and removes it, in the test file. A test saves its SQL in the app's files and
     logs "RUN SQL: <file>". This helper reads that file and runs it in the MySQL container,
     then tells the test whether it worked.
+  - Makes a sign-in token for a test user the test saved, when a test logs
+    "TOKEN FOR: <Google id>", so the test can act as that user, e.g. to send a live message.
   - Shows the manual tester what User B has to do. Each time a test needs User B, one line
     starting with "USER B:" is shown. Do that step on User B's device, then press Enter here.
 
@@ -86,6 +88,33 @@ function Invoke-TestSql($file) {
     Info "Ran the test's SQL ($file)."
 }
 
+<#  makes a sign-in token for a test user the test saved (Google id starting "e2e-"), inside
+    the backend container, which has the key tokens are signed with, and writes it where the
+    test reads it. A test uses it to act as that user, e.g. to send a live chat message
+#>
+function Get-TestToken($googleId) {
+    # an error is reported to the test, not allowed to stop the helper
+    $ErrorActionPreference = 'Continue'
+    Push-Location $Root
+    try {
+        $output = docker compose exec -T backend npx tsx tests/e2e/makeTestToken.ts $googleId 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+    }
+    # a token is three base64url parts joined by dots, so it is safe to echo on the device
+    $token = $output | ForEach-Object { "$_".Trim() } |
+        Where-Object { $_ -match '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' } | Select-Object -Last 1
+    if ($exitCode -ne 0 -or -not $token) {
+        Warn "Could not make a token for ${googleId}: $($output -join ' ')"
+        & $Adb shell "echo $SqlFailed > $SqlResultFile"
+        return
+    }
+    & $Adb shell "echo $token > $SqlResultFile"
+    Info "Made a token for $googleId."
+}
+
 $Adb = Find-Adb
 
 # only requests logged from now on, not ones from an earlier run
@@ -96,6 +125,9 @@ Info 'Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop.'
 & $Adb logcat -v raw -s "${LogTag}:I" -T $since | ForEach-Object {
     if ($_ -match '^RUN SQL: (\S+)\s*$') {
         Invoke-TestSql $Matches[1]
+    }
+    elseif ($_ -match '^TOKEN FOR: (e2e-[A-Za-z0-9-]+)\s*$') {
+        Get-TestToken $Matches[1]
     }
     elseif ($_ -match '^USER B: (.+)$') {
         Write-Host ''

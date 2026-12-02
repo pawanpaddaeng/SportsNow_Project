@@ -35,6 +35,7 @@
 | Nov 28, 2026 | 2.1 | Removed mocked tests that repeated other tests, moved "Organizer not in players list" to the unmocked game details tests, and merged the two mocked edit notification tests. |
 | Dec 1, 2026 | 4.1, 4.2 | The Friend System tests need less from User B, and all of it at the end. `test1SearchUsers` and `test2SendFriendRequest` need nothing from User B. Send Friend Request's 3a, Decline Friend Request, Accept Friend Request, Receive, Send and View Friend Messages, and Remove Friend are now all in `test3FriendRequestsAndChat`, which shows User B's five steps in Terminal 2 when it starts. It waits for each step to show on User A's emulator, not for Enter. Each test first puts User A and User B in the state it needs through the back end as User A (`SignedInUser.kt`), so the tests don't depend on each other or on an earlier run. Section 4.2 now gives the run steps in order, from making `adb` available to stopping the User B helper. The section on running the seeded game tests by hand is removed. |
 | Dec 1, 2026 | 4.1, 4.2 | The Friend System tests now save their own test data straight to the database, with the SQL kept in `FriendSystemTest.kt`: before each test it saves five test users (Sasha Seeker, Riley Recipient, Dana Asker, Avery Asker and Charlie Chatter) with the requests, friendship and messages the tests need, and removes them after it. `scripts/run-e2e-user-b` runs that SQL in the MySQL container when a test asks, so it must be started before the tests. There is now one test per use case, `test1SearchUsers` to `test9ReceiveFriendMessage`, and only `test9ReceiveFriendMessage` needs User B, for one live message while User A has the chat open. The push notification checks (Receive Friend Message with the chat closed, and the other user being notified in Send and Accept Friend Request) are no longer in the front-end tests; the back-end tests check those notifications are sent. The run steps now start with a cold boot of both emulators, since an emulator restored from a saved state kept a chat connection that no longer reached the back end. Added "Test data for the Friend System tests" to section 4.2. |
+| Dec 2, 2026 | 2.2, 4.1, 4.2 | The Friend System tests no longer need User B or a second emulator. `test9ReceiveFriendMessage` now sends Charlie Chatter's live message itself, over the server's chat WebSocket, with a token `scripts/run-e2e-user-b` makes in the backend container using the new `backend/tests/e2e/makeTestToken.ts`. The run steps in 4.2.3 now need only User A's emulator, the helper and the provided script, and say what Terminal 2 prints during the run. The tests also stop early, with the command to run, when the helper isn't running, and stop straight away when the app doesn't use the local back end. Section 4.2.2 now says only `GameChatTest`'s Receive Message test needs User B. |
 
 ---
 
@@ -805,7 +806,7 @@ It runs the back-end interface tests with `scripts/run-backend-interface-tests.s
 
 Each run starts its own empty MySQL 8.4 database, creates the tables from `mysql/init/`, and uses test-only database and JWT settings, so it needs no secrets. The coverage reports of the three runs are saved with the run as the `backend-coverage` artifact.
 
-The front-end E2E tests don't run in GitHub Actions, since they need an emulator signed in with a Google account and a manual tester acting as User B (see section 4).
+The front-end E2E tests don't run in GitHub Actions, since they need an emulator signed in with a Google account, and the game chat test needs a manual tester acting as User B (see section 4).
 
 ### 2.3. Jest Coverage Report Screenshots With Mocks
 
@@ -887,7 +888,7 @@ The front-end E2E tests don't run in GitHub Actions, since they need an emulator
 | Chat (game chat) | [`GameChatTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/GameChatTest.kt) |
 | Friend System | [`FriendSystemTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/FriendSystemTest.kt) |
 
-The game discovery and game chat tests share helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/): `TestLocation.kt` sets the phone's location, `TestOrganizer.kt` acts as the test games' organizer through the back end, `UserB.kt` waits for User B's steps, and `ComposeWaits.kt` waits for the screen. Their test data comes from [`backend/tests/e2e/seedGameDiscovery.ts`](../backend/tests/e2e/seedGameDiscovery.ts), see [Test data for the game discovery and game chat tests](#4252-game-discovery-and-game-chat-tests). The game planning tests also use `ComposeWaits.kt`, and `ToastWaits.kt` checks the app's toasts. The same seed script saves their test data, see [Test data for the game planning tests](#4253-game-planning-tests). `FriendSystemTest` keeps its own test data in the test file: the SQL that saves it before each test and removes it after, which `scripts/run-e2e-user-b` runs in the MySQL container when the test asks (see [Test data for the Friend System tests](#4251-friend-system-tests)). It uses `SignedInUser.kt`, which calls the back end as User A with the token the app saved at sign in, to find User A's user id for that SQL. The helpers are kept out of the `e2e/` folder because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class. For the same reason the game tests are in `e2eseeded/`: they need the seed and the organizer's token, which the script doesn't provide, so with them out of `e2e/` every test the script runs can pass.
+The game discovery and game chat tests share helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/): `TestLocation.kt` sets the phone's location, `TestOrganizer.kt` acts as the test games' organizer through the back end, `UserB.kt` waits for User B's steps, and `ComposeWaits.kt` waits for the screen. Their test data comes from [`backend/tests/e2e/seedGameDiscovery.ts`](../backend/tests/e2e/seedGameDiscovery.ts), see [Test data for the game discovery and game chat tests](#4252-game-discovery-and-game-chat-tests). The game planning tests also use `ComposeWaits.kt`, and `ToastWaits.kt` checks the app's toasts. The same seed script saves their test data, see [Test data for the game planning tests](#4253-game-planning-tests). `FriendSystemTest` keeps its own test data in the test file: the SQL that saves it before each test and removes it after, which `scripts/run-e2e-user-b` runs in the MySQL container when the test asks. The helper also makes the token the test uses to send a live chat message as one of its test users, with [`backend/tests/e2e/makeTestToken.ts`](../backend/tests/e2e/makeTestToken.ts) (see [Friend System Tests](#4251-friend-system-tests)). It uses `SignedInUser.kt`, which calls the back end as User A with the token the app saved at sign in, to find User A's user id for that SQL and the chat User A shares with a friend. The helpers are kept out of the `e2e/` folder because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class. For the same reason the game tests are in `e2eseeded/`: they need the seed and the organizer's token, which the script doesn't provide, so with them out of `e2e/` every test the script runs can pass.
 
 ### 4.2. Tests
 
@@ -916,7 +917,7 @@ adb version
 
 ### 4.2.2. Setting Up User B's Emulator (Bea Tester)
 
-One Friend System test (`test9ReceiveFriendMessage`) needs the manual tester's User B account, "Bea Tester", on a second device. A real phone works. These steps set up a second emulator on the same computer as User A's emulator. They are needed only once, since the emulator keeps its Google account, the app and its sign-in between runs. Make `adb` available first, see [Making `adb` available](#421-making-adb-available).
+The Friend System tests don't need User B: every other user they need is a test user they save themselves, see [Friend System Tests](#4251-friend-system-tests). Only `GameChatTest`'s Receive Message test needs the manual tester's User B account, "Bea Tester", on a second device. A real phone works. These steps set up a second emulator on the same computer as User A's emulator. They are needed only once, since the emulator keeps its Google account, the app and its sign-in between runs. Make `adb` available first, see [Making `adb` available](#421-making-adb-available).
 
 1. **Create the emulator.** In Android Studio, open **Device Manager** and click **+** > **Create Virtual Device**. Pick a phone (for example Pixel 9) and a system image whose name includes **Google Play**, API 33 or newer, since the app needs Google sign-in and push notifications. Name it so it's easy to tell apart, for example `User_B`. It must be a different virtual device from User A's, since one virtual device can only run once at a time.
 2. **Start both emulators.** Click ▶ next to User A's emulator and then next to `User_B` in Device Manager. Check that both are connected:
@@ -947,15 +948,14 @@ One Friend System test (`test9ReceiveFriendMessage`) needs the manual tester's U
    ```
 5. **Sign up as User B.** Open the app on `User_B`, sign in with the Google account from step 3, and sign up with the first name **Bea** and the last name **Tester**. No other user may have this name. When Android asks whether the app may send notifications, click **Allow**.
 
-User A and User B don't have to be "clean" before a run: before each test, the test removes any request, friendship or chat between them, and saves what it needs itself.
-
 ### 4.2.3. Running the Tests
 
-Use two terminals, both opened in the repository's root folder: **Terminal 1** runs the tests, **Terminal 2** runs the helper that saves the Friend System tests' data and shows User B's step. Do these steps in order before every run:
+The tests that `scripts/run-frontend-e2e-tests` runs need only User A's emulator and two scripts, with no manual tester. Use two terminals, both opened in the repository's root folder: **Terminal 1** runs the tests, **Terminal 2** runs the helper that saves the Friend System tests' data and makes the token for their live chat message. Do these steps in order before every run:
 
 1. **Start Docker** (Docker Desktop on Windows and macOS). `scripts/run-frontend-e2e-tests` starts the back end in it.
-2. **Cold boot both emulators.** In Android Studio's **Device Manager**, click ⋮ > **Cold Boot Now** next to User A's emulator (for example `Pixel_9`), then next to `User_B`. A cold boot starts the emulator fresh instead of from its last saved state; an emulator restored from a saved state can keep a chat connection that looks open but no longer reaches the back end, so User B's live message never arrives. On `User_B`, open the app and stay on its main screen, signed in as Bea Tester. If User B uses a real phone that isn't connected with USB debugging, start only User A's emulator.
-3. **Terminal 1: find User A's emulator.** Make `adb` available (see [Making `adb` available](#421-making-adb-available)), then list the emulators and the name of each one, using the serials `adb devices` prints:
+2. **Check the app uses the local back end.** `frontend/local.properties` must have `API_BASE_URL=http://10.0.2.2:3000`. The helper saves the test data in the local database, so with the deployed address the Friend System tests stop straight away and say so.
+3. **Cold boot User A's emulator.** In Android Studio's **Device Manager**, click ⋮ > **Cold Boot Now** next to User A's emulator (for example `Pixel_9`). A cold boot starts the emulator fresh instead of from its last saved state; an emulator restored from a saved state can keep a chat connection that looks open but no longer reaches the back end, so the live chat message never arrives.
+4. **Only if another emulator or phone is connected** (for example `User_B`): the tests run on every device `adb` can see, so point both terminals at User A's emulator. Make `adb` available in both (see [Making `adb` available](#421-making-adb-available)), then in Terminal 1 list the emulators and the name of each one, using the serials `adb devices` prints:
 
    PowerShell:
    ```powershell
@@ -969,7 +969,7 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    adb -s emulator-5554 emu avd name
    adb -s emulator-5556 emu avd name
    ```
-4. **Terminal 1: point the tests at User A's emulator only.** The tests run on every device `adb` can see, so without this they would also run as User B and fail. Use the serial whose name is User A's emulator. The serial depends on which emulator started first, so check it every time:
+   Then set `ANDROID_SERIAL` to the serial whose name is User A's emulator, in **both** terminals. The serial depends on which emulator started first, so check it every time:
 
    PowerShell:
    ```powershell
@@ -979,17 +979,14 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    ```bash
    export ANDROID_SERIAL=emulator-5554
    ```
-   If only User A's emulator is connected, this step can be skipped.
-5. **Terminal 2: start the helper, before the tests.** Make `adb` available, set `ANDROID_SERIAL` to the **same** serial as in step 4, then start the helper. It only talks to User A's emulator and prints `Waiting for the E2E tests`. It must be running before the tests start, since every Friend System test asks it to save its data first:
+5. **Terminal 2: start the helper, before the tests.** It prints `Waiting for the E2E tests`. It must be running before the tests start, since every Friend System test asks it to save its data first; without it they stop after about a minute and say which command to run:
 
    PowerShell:
    ```powershell
-   $env:ANDROID_SERIAL = "emulator-5554"
    .\scripts\run-e2e-user-b.ps1
    ```
    Bash:
    ```bash
-   export ANDROID_SERIAL=emulator-5554
    ./scripts/run-e2e-user-b.sh
    ```
 6. **Terminal 1: run the tests.**
@@ -1002,16 +999,9 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    ```bash
    ./scripts/run-frontend-e2e-tests.sh
    ```
-   The script starts the back end, installs the app and opens it on User A's emulator, then waits. **Sign in in the app on User A's emulator** with any Google account that isn't User B's, and once its main screen shows, press Enter in Terminal 1.
-7. **Wait while `test1SearchUsers` to `test8RemoveFriend` run.** They need nothing from User B. Before and after each test, Terminal 2 prints `Ran the test's SQL` as it saves and removes the test's data.
-8. **Do User B's one step when Terminal 2 shows it.** When `test9ReceiveFriendMessage` starts, the test makes Bea Tester User A's friend, opens their chat on User A's emulator and keeps it open, and Terminal 2 shows a line starting with `USER B:`. It names User A by the name of the account signed in on User A's emulator, shown here as &lt;User A&gt;:
-
-   ```
-   USER B: Click the Friends tab, open the chat with <User A> and send any message
-   ```
-
-   Do it on User B's device, then press Enter in Terminal 2. The test passes once the message shows in User A's open chat; it waits up to 10 minutes. Press Enter even after the test has moved on: the helper only runs the test's last cleanup after Enter.
-9. **When Terminal 1 says the tests finished**, stop the helper in Terminal 2 with Ctrl+C. A run that finishes leaves none of the tests' users in the database, and User A and User B not friends.
+   The script starts the back end, installs the app and opens it on User A's emulator, then waits. **Sign in in the app on User A's emulator** with any Google account, and once its main screen shows, press Enter in Terminal 1.
+7. **Wait while the tests run.** Nothing needs to be done. Before and after each Friend System test, Terminal 2 prints `Ran the test's SQL` as it saves and removes the test's data, and during `test9ReceiveFriendMessage` it prints `Made a token for e2e-friend-charlie` as the test sends Charlie Chatter's live message. Terminal 1 only shows how many tests have finished; if a test fails, it also shows the test's name and why. Every test's result is in `frontend/app/build/reports/androidTests/connected/debug/index.html`.
+8. **When Terminal 1 says the tests finished**, stop the helper in Terminal 2 with Ctrl+C. A run that finishes leaves none of the tests' users in the database.
 
 ### 4.2.4. Cleaning Up Docker (Game Tests Only)
 
@@ -1042,12 +1032,14 @@ The front-end tests use the same Docker database as the app, which keeps its dat
 
 `FriendSystemTest` saves its test data straight to the database, with SQL kept in the test file, so each test is automated and needs nothing saved by hand. Every test, in order:
 
-1. **Asks for its data.** Before the test (`@Before`), it writes `CLEANUP_SQL` followed by `SEED_SQL` to a file in the app's own storage, starting with `SET @a = <User A's user id>` (found with `GET /api/users/me`, as User A) and `SET @bea = <Bea Tester's user id>`. It then logs `RUN SQL: files/e2e-friend-test.sql`.
+1. **Asks for its data.** Before the test (`@Before`), it writes `CLEANUP_SQL` followed by `SEED_SQL` to a file in the app's own storage, starting with `SET @a = <User A's user id>` (found with `GET /api/users/me`, as User A). It then logs `RUN SQL: files/e2e-friend-test.sql`.
 2. **The helper runs it.** `scripts/run-e2e-user-b`, running in Terminal 2, sees that line, reads the file with `adb exec-out run-as` (the tests use the debug build, so `run-as` can read the app's files), and pipes it into the `mysql-db` container. The database login is read inside the container, so no password is typed. It writes `done` or `failed` to `/data/local/tmp/e2e-sql-result` on User A's emulator.
-3. **The test waits for the answer**, up to 60 seconds. It fails with "start it in a second terminal before the tests" if the helper isn't running, or "its terminal says why" if the SQL failed.
+3. **The test waits for the answer**, up to 60 seconds. If the helper isn't running, it fails with a message naming the command to start it (`.\scripts\run-e2e-user-b.ps1` or `./scripts/run-e2e-user-b.sh`), and the remaining tests fail straight away with the same message, so the run ends in about a minute. If the SQL failed, it fails with "its terminal says why".
 4. **Cleans up.** After the test (`@After`), even if it failed, it has `CLEANUP_SQL` run the same way.
 
-`CLEANUP_SQL` deletes every user whose Google id starts with `e2e-friend-`, which no real account has. Their friend requests, friendships, chats, messages and notifications are deleted with them (`ON DELETE CASCADE`). Bea Tester is a real account, so only Bea's requests, friendship and chat with User A are deleted. Cleaning up before each test as well as after means a test starts clean even if an earlier run was stopped part way.
+Before any of this, each test checks the app uses the local back end (an `http://` `API_BASE_URL`, such as `http://10.0.2.2:3000`). The helper saves the data in the local database, so with the deployed `https://` address the test fails straight away with a message saying which setting to change, and skips the cleanup.
+
+`CLEANUP_SQL` deletes every user whose Google id starts with `e2e-friend-`, which no real account has. Their friend requests, friendships, chats, messages and notifications are deleted with them (`ON DELETE CASCADE`). Cleaning up before each test as well as after means a test starts clean even if an earlier run was stopped part way.
 
 `SEED_SQL` saves:
 
@@ -1057,9 +1049,15 @@ The front-end tests use the same Docker database as the app, which keeps its dat
 | "Riley Recipient", nobody to User A | `test2SendFriendRequest` |
 | "Dana Asker", with a pending friend request to User A | `test3SendFriendRequestAlreadyReceived`, `test4DeclineFriendRequest` |
 | "Avery Asker", with a pending friend request to User A | `test5AcceptFriendRequest` |
-| "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" and then "E2E hi back" from User A | `test6SendFriendMessage`, `test7ViewFriendMessages`, `test8RemoveFriend` |
+| "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" and then "E2E hi back" from User A | `test6SendFriendMessage`, `test7ViewFriendMessages`, `test8RemoveFriend`, `test9ReceiveFriendMessage` |
 
-`test9ReceiveFriendMessage` also has `USER_B_FRIEND_SQL` run, which makes Bea Tester User A's friend with an empty chat. A friend chat's pair is saved lowest user id first, as the app saves it. Every test starts from the same saved data, so the tests can run in any order, and any one can run alone. They run in the order of their names only so that User B's step comes last.
+A friend chat's pair is saved lowest user id first, as the app saves it. Every test starts from the same saved data, so the tests can run in any order, and any one can run alone.
+
+**The live message in `test9ReceiveFriendMessage`.** A message saved straight to the database never reaches a chat that is already open, since the server only sends a message to open chats when it receives one over the chat WebSocket. So the test sends Charlie's message through the server, as Charlie's phone would:
+
+1. It logs `TOKEN FOR: e2e-friend-charlie`. The helper runs [`backend/tests/e2e/makeTestToken.ts`](../backend/tests/e2e/makeTestToken.ts) in the backend container (`docker compose exec -T backend npx tsx tests/e2e/makeTestToken.ts e2e-friend-charlie`), which signs a token for Charlie with the server's key, and writes the token to `/data/local/tmp/e2e-sql-result`. The script only makes tokens for users whose Google id starts with `e2e-`, so it can never sign in as a real account. It is in `backend/tests/`, outside the code the back-end coverage counts.
+2. It finds the chat User A shares with Charlie with `GET /api/friends`, as User A.
+3. It connects to the chat WebSocket as Charlie (`ws://<back end>:8080/?chat_id=<chat>`, as the app connects to the local back end) and sends `{ type: "send_message", chat_id, text }`, then waits for the server's `new_message` answer, which means the message was saved and sent to the chat.
 
 #### 4.2.5.2. Game Discovery and Game Chat Tests
 
@@ -1511,7 +1509,7 @@ The game chat tests can run in any order, like the game discovery tests: each on
 
 #### 4.2.6.4. Friend System (`FriendSystemTest`)
 
-The tests in `FriendSystemTest` don't depend on each other: each one starts from the same freshly saved data and removes it afterwards, see [Friend System Tests](#4251-friend-system-tests). They run in the order of their names (`test1…` to `test9…`) only so that User B's one step comes last, in `test9ReceiveFriendMessage`. `test1` to `test8` need nothing from User B.
+The tests in `FriendSystemTest` don't depend on each other: each one starts from the same freshly saved data and removes it afterwards, see [Friend System Tests](#4251-friend-system-tests). None of them needs User B: the other users are test users the tests save, and the one that has to act live, Charlie Chatter in `test9ReceiveFriendMessage`, is driven by the test through the server.
 
 - **Use Case: Search Users (Use Case 4 of the Friend System, test `FriendSystemTest.test1SearchUsers`)**
 
@@ -1701,21 +1699,21 @@ The tests in `FriendSystemTest` don't depend on each other: each one starts from
 
 - **Use Case: Receive Friend Message (Use Case 11 of the Friend System, test `FriendSystemTest.test9ReceiveFriendMessage`)**
 
-  Receive Friend Message has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. This test checks a message arriving live while the chat is open. A message saved straight to the database never reaches an open chat, so the manual tester sends it as User B.
+  Receive Friend Message has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. This test checks a message arriving live while the chat is open. A message saved straight to the database never reaches an open chat, so the test sends Charlie Chatter's message through the server's chat WebSocket, as Charlie's phone would.
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **User B (manual tester):** the "Bea Tester" account, signed in on another device that uses the same back end, see [Setting up User B's emulator](#422-setting-up-user-bs-emulator-bea-tester). The test fails straight away if no user has that name. User B can send any message: the test finds it by the sender name "Bea Tester".
-    - **Test data:** the test makes Bea Tester User A's friend, with an empty chat, and removes the friendship and chat after it, see [Test data for the Friend System tests](#4251-friend-system-tests).
-    - **Helper and one device:** `scripts/run-e2e-user-b` running in Terminal 2, and the tests running on User A's emulator only, see steps 4, 5 and 8 of [Running the tests](#423-running-the-tests).
+    - **Test data:** "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" and then "E2E hi back", saved before the test and removed after it, see [Friend System Tests](#4251-friend-system-tests).
+    - **Charlie's message:** sent by the test with a token the helper makes for Charlie, see "The live message in `test9ReceiveFriendMessage`" in [Friend System Tests](#4251-friend-system-tests). Each run's message has the time in it (`E2E live from Charlie <time>`), so it can't be mistaken for one from an earlier run.
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#423-running-the-tests).
     - **Not checked here:** the push notification for a message that arrives while the chat isn't open. The back-end tests check that it is sent (`send_message`, section 2.1).
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. The friend sends the user a message while the user has the chat open. | Click the "Friends" tab in the bottom bar.<br>Wait until the "Bea Tester" card is on the screen, and click it.<br>Wait until the title "Bea Tester" is on the screen, and until neither "Connecting..." nor "Couldn't reach the server, try again" is.<br>**(manual, User B)** Click the Friends tab, open the chat with User A and send any message. Press Enter in Terminal 2. |
-    | 2. System shows the new message right away, from that friend. | Without leaving the chat, wait up to 10 minutes until a message showing the sender name "Bea Tester" is on the screen.<br>Check that the title "Bea Tester" is still on the screen. |
+    | 1. The friend sends the user a message while the user has the chat open. | Click the "Friends" tab in the bottom bar.<br>Wait until the "Charlie Chatter" card is on the screen, and click it.<br>Wait until the title "Charlie Chatter" and "E2E hi back" are on the screen, and until neither "Connecting..." nor "Couldn't reach the server, try again" is.<br>As Charlie Chatter, send "E2E live from Charlie &lt;time&gt;" to the chat over the chat WebSocket, and wait for the server's `new_message` answer. |
+    | 2. System shows the new message right away, from that friend. | Without leaving the chat, wait until "E2E live from Charlie &lt;time&gt;" is on the screen.<br>Check that it is below "E2E hi back".<br>Check that the sender name "Charlie Chatter" is shown twice, on Charlie's earlier message and on the new one.<br>Check that the title "Charlie Chatter" is still on the screen. |
 
   - **Test Logs:**
     ```

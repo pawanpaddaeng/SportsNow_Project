@@ -7,6 +7,8 @@
 #     that saves and removes it, in the test file. A test saves its SQL in the app's files and
 #     logs "RUN SQL: <file>". This helper reads that file and runs it in the MySQL container,
 #     then tells the test whether it worked.
+#   - Makes a sign-in token for a test user the test saved, when a test logs
+#     "TOKEN FOR: <Google id>", so the test can act as that user, e.g. to send a live message.
 #   - Shows the manual tester what User B has to do. Each time a test needs User B, one line
 #     starting with "USER B:" is shown. Do that step on User B's device, then press Enter here.
 #
@@ -70,6 +72,27 @@ run_test_sql() {
   info "Ran the test's SQL ($file)."
 }
 
+# makes a sign-in token for a test user the test saved (Google id starting "e2e-"), inside the
+# backend container, which has the key tokens are signed with, and writes it where the test
+# reads it. A test uses it to act as that user, e.g. to send a live chat message
+make_test_token() {
+  local google_id="$1" output token
+  if ! output="$(cd "$ROOT" && docker compose exec -T backend npx tsx tests/e2e/makeTestToken.ts "$google_id" </dev/null 2>&1)"; then
+    warn "Could not make a token for $google_id: $output"
+    "$ADB" shell "echo $SQL_FAILED > $SQL_RESULT_FILE" </dev/null
+    return
+  fi
+  # a token is three base64url parts joined by dots, so it is safe to echo on the device
+  token="$(printf '%s\n' "$output" | tr -d '\r' | grep -E '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' | tail -n 1 || true)"
+  if [ -z "$token" ]; then
+    warn "Could not make a token for $google_id: $output"
+    "$ADB" shell "echo $SQL_FAILED > $SQL_RESULT_FILE" </dev/null
+    return
+  fi
+  "$ADB" shell "echo $token > $SQL_RESULT_FILE" </dev/null
+  info "Made a token for $google_id."
+}
+
 ADB="$(find_adb)"
 
 # only requests logged from now on, not ones from an earlier run
@@ -82,6 +105,9 @@ info "Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop."
   case "$line" in
     "RUN SQL: "*)
       run_test_sql "${line#RUN SQL: }"
+      ;;
+    "TOKEN FOR: e2e-"*)
+      make_test_token "${line#TOKEN FOR: }"
       ;;
     "USER B: "*)
       printf '\n\033[33m%s\033[0m\n' "$line"
