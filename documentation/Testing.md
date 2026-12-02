@@ -34,6 +34,7 @@
 | Nov 27, 2026 | 2.1 | Added unmocked tests for each bad field when creating a game, a missing skill level, an out of range Discover longitude and a join request with no body. |
 | Nov 28, 2026 | 2.1 | Removed mocked tests that repeated other tests, moved "Organizer not in players list" to the unmocked game details tests, and merged the two mocked edit notification tests. |
 | Dec 1, 2026 | 4.1, 4.2 | The Friend System tests need less from User B, and all of it at the end. `test1SearchUsers` and `test2SendFriendRequest` need nothing from User B. Send Friend Request's 3a, Decline Friend Request, Accept Friend Request, Receive, Send and View Friend Messages, and Remove Friend are now all in `test3FriendRequestsAndChat`, which shows User B's five steps in Terminal 2 when it starts. It waits for each step to show on User A's emulator, not for Enter. Each test first puts User A and User B in the state it needs through the back end as User A (`SignedInUser.kt`), so the tests don't depend on each other or on an earlier run. Section 4.2 now gives the run steps in order, from making `adb` available to stopping the User B helper. The section on running the seeded game tests by hand is removed. |
+| Dec 1, 2026 | 4.1, 4.2 | The Friend System tests now save their own test data straight to the database, with the SQL kept in `FriendSystemTest.kt`: before each test it saves five test users (Sasha Seeker, Riley Recipient, Dana Asker, Avery Asker and Charlie Chatter) with the requests, friendship and messages the tests need, and removes them after it. `scripts/run-e2e-user-b` runs that SQL in the MySQL container when a test asks, so it must be started before the tests. There is now one test per use case, `test1SearchUsers` to `test9ReceiveFriendMessage`, and only `test9ReceiveFriendMessage` needs User B, for one live message while User A has the chat open. The push notification checks (Receive Friend Message with the chat closed, and the other user being notified in Send and Accept Friend Request) are no longer in the front-end tests; the back-end tests check those notifications are sent. The run steps now start with a cold boot of both emulators, since an emulator restored from a saved state kept a chat connection that no longer reached the back end. Added "Test data for the Friend System tests" to section 4.2. |
 
 ---
 
@@ -886,7 +887,7 @@ The front-end E2E tests don't run in GitHub Actions, since they need an emulator
 | Game Planning | [`CreateGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/CreateGameTest.kt), [`GamePlanningTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/GamePlanningTest.kt) |
 | Chat (game chat) | [`GameChatTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/GameChatTest.kt) |
 
-The game discovery and game chat tests share helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/): `TestLocation.kt` sets the phone's location, `TestOrganizer.kt` acts as the test games' organizer through the back end, `UserB.kt` waits for User B's steps, and `ComposeWaits.kt` waits for the screen. Their test data comes from [`backend/tests/e2e/seedGameDiscovery.ts`](../backend/tests/e2e/seedGameDiscovery.ts), see [Test data for the game discovery and game chat tests](#test-data-for-the-game-discovery-and-game-chat-tests). The game planning tests also use `ComposeWaits.kt`, and `ToastWaits.kt` checks the app's toasts. The same seed script saves their test data, see [Test data for the game planning tests](#test-data-for-the-game-planning-tests). `FriendSystemTest` uses `SignedInUser.kt`, which calls the back end as User A with the token the app saved at sign in, to put User A and User B in the state each test starts from. The helpers are kept out of the `e2e/` folder because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class. For the same reason the game tests are in `e2eseeded/`: they need the seed and the organizer's token, which the script doesn't provide, so with them out of `e2e/` every test the script runs can pass.
+The game discovery and game chat tests share helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/): `TestLocation.kt` sets the phone's location, `TestOrganizer.kt` acts as the test games' organizer through the back end, `UserB.kt` waits for User B's steps, and `ComposeWaits.kt` waits for the screen. Their test data comes from [`backend/tests/e2e/seedGameDiscovery.ts`](../backend/tests/e2e/seedGameDiscovery.ts), see [Test data for the game discovery and game chat tests](#test-data-for-the-game-discovery-and-game-chat-tests). The game planning tests also use `ComposeWaits.kt`, and `ToastWaits.kt` checks the app's toasts. The same seed script saves their test data, see [Test data for the game planning tests](#test-data-for-the-game-planning-tests). `FriendSystemTest` keeps its own test data in the test file: the SQL that saves it before each test and removes it after, which `scripts/run-e2e-user-b` runs in the MySQL container when the test asks (see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests)). It uses `SignedInUser.kt`, which calls the back end as User A with the token the app saved at sign in, to find User A's user id for that SQL. The helpers are kept out of the `e2e/` folder because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class. For the same reason the game tests are in `e2eseeded/`: they need the seed and the organizer's token, which the script doesn't provide, so with them out of `e2e/` every test the script runs can pass.
 
 ### 4.2. Tests
 
@@ -913,9 +914,9 @@ If the Android SDK is somewhere else, use the folder that `sdk.dir` in `frontend
 adb version
 ```
 
-#### Setting up User B's emulator
+#### Setting up User B's (Name: Bea Tester) emulator
 
-The Friend System tests need the manual tester's User B account, "Bea Tester", on a second device. A real phone works. These steps set up a second emulator on the same computer as User A's emulator. They are needed only once, since the emulator keeps its Google account, the app and its sign-in between runs. Make `adb` available first, see [Making `adb` available](#making-adb-available).
+One Friend System test (`test9ReceiveFriendMessage`) needs the manual tester's User B account, "Bea Tester", on a second device. A real phone works. These steps set up a second emulator on the same computer as User A's emulator. They are needed only once, since the emulator keeps its Google account, the app and its sign-in between runs. Make `adb` available first, see [Making `adb` available](#making-adb-available).
 
 1. **Create the emulator.** In Android Studio, open **Device Manager** and click **+** > **Create Virtual Device**. Pick a phone (for example Pixel 9) and a system image whose name includes **Google Play**, API 33 or newer, since the app needs Google sign-in and push notifications. Name it so it's easy to tell apart, for example `User_B`. It must be a different virtual device from User A's, since one virtual device can only run once at a time.
 2. **Start both emulators.** Click ▶ next to User A's emulator and then next to `User_B` in Device Manager. Check that both are connected:
@@ -944,16 +945,16 @@ The Friend System tests need the manual tester's User B account, "Bea Tester", o
    ./gradlew :app:assembleDebug
    adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
    ```
-5. **Sign up as User B.** Open the app on `User_B`, sign in with the Google account from step 3, and sign up with the first name **Bea** and the last name **Tester**. No other user may have this name. When Android asks whether the app may send notifications, click **Allow**, since some User B steps check a notification arrived.
+5. **Sign up as User B.** Open the app on `User_B`, sign in with the Google account from step 3, and sign up with the first name **Bea** and the last name **Tester**. No other user may have this name. When Android asks whether the app may send notifications, click **Allow**.
 
-User A and User B don't have to be "clean" before a run: each test first puts the two accounts in the state it needs (not friends, or with User A's request pending) through the back end, as User A.
+User A and User B don't have to be "clean" before a run: before each test, the test removes any request, friendship or chat between them, and saves what it needs itself.
 
 #### Running the tests
 
-Use two terminals, both opened in the repository's root folder: **Terminal 1** runs the tests, **Terminal 2** shows User B's steps. Do these steps in order before every run:
+Use two terminals, both opened in the repository's root folder: **Terminal 1** runs the tests, **Terminal 2** runs the helper that saves the Friend System tests' data and shows User B's step. Do these steps in order before every run:
 
 1. **Start Docker** (Docker Desktop on Windows and macOS). `scripts/run-frontend-e2e-tests` starts the back end in it.
-2. **Start both emulators.** In Android Studio's **Device Manager**, click ▶ next to User A's emulator (for example `Pixel_9`), then next to `User_B`. On `User_B`, open the app and stay on its main screen, signed in as Bea Tester. If User B uses a real phone that isn't connected with USB debugging, start only User A's emulator.
+2. **Cold boot both emulators.** In Android Studio's **Device Manager**, click ⋮ > **Cold Boot Now** next to User A's emulator (for example `Pixel_9`), then next to `User_B`. A cold boot starts the emulator fresh instead of from its last saved state; an emulator restored from a saved state can keep a chat connection that looks open but no longer reaches the back end, so User B's live message never arrives. On `User_B`, open the app and stay on its main screen, signed in as Bea Tester. If User B uses a real phone that isn't connected with USB debugging, start only User A's emulator.
 3. **Terminal 1: find User A's emulator.** Make `adb` available (see [Making `adb` available](#making-adb-available)), then list the emulators and the name of each one, using the serials `adb devices` prints:
 
    PowerShell:
@@ -979,7 +980,7 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    export ANDROID_SERIAL=emulator-5554
    ```
    If only User A's emulator is connected, this step can be skipped.
-5. **Terminal 2: start the User B helper.** Make `adb` available, set `ANDROID_SERIAL` to the **same** serial as in step 4, then start the helper. It only talks to User A's emulator and prints `Waiting for User B steps`:
+5. **Terminal 2: start the helper, before the tests.** Make `adb` available, set `ANDROID_SERIAL` to the **same** serial as in step 4, then start the helper. It only talks to User A's emulator and prints `Waiting for the E2E tests`. It must be running before the tests start, since every Friend System test asks it to save its data first:
 
    PowerShell:
    ```powershell
@@ -1002,19 +1003,15 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    ./scripts/run-frontend-e2e-tests.sh
    ```
    The script starts the back end, installs the app and opens it on User A's emulator, then waits. **Sign in in the app on User A's emulator** with any Google account that isn't User B's, and once its main screen shows, press Enter in Terminal 1.
-7. **Wait while `test1SearchUsers` and `test2SendFriendRequest` run.** They need nothing from User B.
-8. **Do User B's steps when Terminal 2 shows them.** When `test3FriendRequestsAndChat` starts, Terminal 2 shows the first line starting with `USER B:`. Do it on User B's device, then press Enter in Terminal 2 to see the next one. Enter only shows the next step: the test doesn't wait for it, it waits until the step shows up on User A's emulator, up to 10 minutes per step. The steps name User A by the name of the account signed in on User A's emulator, shown here as &lt;User A&gt;:
+7. **Wait while `test1SearchUsers` to `test8RemoveFriend` run.** They need nothing from User B. Before and after each test, Terminal 2 prints `Ran the test's SQL` as it saves and removes the test's data.
+8. **Do User B's one step when Terminal 2 shows it.** When `test9ReceiveFriendMessage` starts, the test makes Bea Tester User A's friend, opens their chat on User A's emulator and keeps it open, and Terminal 2 shows a line starting with `USER B:`. It names User A by the name of the account signed in on User A's emulator, shown here as &lt;User A&gt;:
 
-   | **#** | **Terminal 2 shows (do this on User B's device)** | **What User A's emulator does next** |
-   | ----- | ------------------------------------------------- | ------------------------------------ |
-   | 1 | Check a 'New friend request' notification from &lt;User A&gt; arrived, then open Notifications > Friend requests and click Decline on &lt;User A&gt;'s request | Waits for step 2. |
-   | 2 | Click the Friends tab, search for "&lt;User A&gt;" and click Add | Sees "Sent you a request" on Bea Tester's card, opens the request, and declines it. |
-   | 3 | Wait until &lt;User A&gt; declines your request: search for "&lt;User A&gt;" again until the card shows Add, then click Add | Accepts the new request. |
-   | 4 | Wait until &lt;User A&gt; accepts: check a 'Friend request accepted' notification arrived and &lt;User A&gt; is in Your Friends, then open the chat with &lt;User A&gt; and send any message | Gets a notification for User B's message, opens the chat, and sends "E2E hello &lt;time&gt;", then "E2E offline &lt;time&gt;" with the network off and on again. |
-   | 5 | Check &lt;User A&gt;'s message "E2E hello &lt;time&gt;" appears in the chat. That's all for User B | Checks the messages' order, then removes Bea Tester as a friend. |
+   ```
+   USER B: Click the Friends tab, open the chat with <User A> and send any message
+   ```
 
-   If an earlier run stopped part way through, `test2SendFriendRequest` may first show one extra step, "Open Notifications > Friend requests and click Decline on &lt;User A&gt;'s request, it's left from an earlier run". Do it and press Enter as above: only User B can answer a request User A sent.
-9. **When Terminal 1 says the tests finished**, stop the helper in Terminal 2 with Ctrl+C. A run that finishes leaves User A and User B not friends, with no requests.
+   Do it on User B's device, then press Enter in Terminal 2. The test passes once the message shows in User A's open chat; it waits up to 10 minutes. Press Enter even after the test has moved on: the helper only runs the test's last cleanup after Enter.
+9. **When Terminal 1 says the tests finished**, stop the helper in Terminal 2 with Ctrl+C. A run that finishes leaves none of the tests' users in the database, and User A and User B not friends.
 
 #### Cleaning up Docker before and after the tests
 
@@ -1024,7 +1021,7 @@ The front-end tests use the same Docker database as the app, which keeps its dat
   ```
   docker compose down -v
   ```
-  This deletes every account too, so the run script's sign-in step is done as a new user: User A signs up again on their emulator, and User B signs up again as **Bea** **Tester** on theirs (step 5 of [Setting up User B's emulator](#setting-up-user-bs-emulator)) before the tests start. To keep the accounts between runs instead, skip this step and only remove the test data, as below.
+  This deletes every account too, so the run script's sign-in step is done as a new user: User A signs up again on their emulator, and User B signs up again as **Bea** **Tester** on theirs (step 5 of [Setting up User B's emulator](#setting-up-user-bs-name-bea-tester-emulator)) before the tests start. To keep the accounts between runs instead, skip this step and only remove the test data, as below.
 - **After the tests**, from the root folder, remove the test games and the test organizer that `backend/tests/e2e/seedGameDiscovery.ts` saved. Deleting the organizer also deletes their games' players, chats, messages, join requests and notifications. The command reads the database login from the MySQL container, so no password is typed:
 
   PowerShell:
@@ -1036,6 +1033,29 @@ The front-end tests use the same Docker database as the app, which keeps its dat
   echo "DELETE FROM users WHERE google_id = 'e2e-test-organizer'; DELETE FROM games WHERE title LIKE 'E2E %';" | docker compose exec -T mysql-db sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
   ```
   Then stop the containers with `docker compose down`, or with `docker compose down -v` to empty the database completely.
+
+#### Test data for the Friend System tests
+
+`FriendSystemTest` saves its test data straight to the database, with SQL kept in the test file, so each test is automated and needs nothing saved by hand. Every test, in order:
+
+1. **Asks for its data.** Before the test (`@Before`), it writes `CLEANUP_SQL` followed by `SEED_SQL` to a file in the app's own storage, starting with `SET @a = <User A's user id>` (found with `GET /api/users/me`, as User A) and `SET @bea = <Bea Tester's user id>`. It then logs `RUN SQL: files/e2e-friend-test.sql`.
+2. **The helper runs it.** `scripts/run-e2e-user-b`, running in Terminal 2, sees that line, reads the file with `adb exec-out run-as` (the tests use the debug build, so `run-as` can read the app's files), and pipes it into the `mysql-db` container. The database login is read inside the container, so no password is typed. It writes `done` or `failed` to `/data/local/tmp/e2e-sql-result` on User A's emulator.
+3. **The test waits for the answer**, up to 60 seconds. It fails with "start it in a second terminal before the tests" if the helper isn't running, or "its terminal says why" if the SQL failed.
+4. **Cleans up.** After the test (`@After`), even if it failed, it has `CLEANUP_SQL` run the same way.
+
+`CLEANUP_SQL` deletes every user whose Google id starts with `e2e-friend-`, which no real account has. Their friend requests, friendships, chats, messages and notifications are deleted with them (`ON DELETE CASCADE`). Bea Tester is a real account, so only Bea's requests, friendship and chat with User A are deleted. Cleaning up before each test as well as after means a test starts clean even if an earlier run was stopped part way.
+
+`SEED_SQL` saves:
+
+| **Saved** | **Used by** |
+| --------- | ----------- |
+| "Sasha Seeker", nobody to User A | `test1SearchUsers` |
+| "Riley Recipient", nobody to User A | `test2SendFriendRequest` |
+| "Dana Asker", with a pending friend request to User A | `test3SendFriendRequestAlreadyReceived`, `test4DeclineFriendRequest` |
+| "Avery Asker", with a pending friend request to User A | `test5AcceptFriendRequest` |
+| "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" and then "E2E hi back" from User A | `test6SendFriendMessage`, `test7ViewFriendMessages`, `test8RemoveFriend` |
+
+`test9ReceiveFriendMessage` also has `USER_B_FRIEND_SQL` run, which makes Bea Tester User A's friend with an empty chat. A friend chat's pair is saved lowest user id first, as the app saves it. Every test starts from the same saved data, so the tests can run in any order, and any one can run alone. They run in the order of their names only so that User B's step comes last.
 
 #### Test data for the game discovery and game chat tests
 
@@ -1054,7 +1074,7 @@ The front-end tests use the same Docker database as the app, which keeps its dat
    | "E2E Chat" | volleyball | near the games spot, User A and User B have joined it, with the messages "E2E hello from the organizer" and "E2E bring a ball please" from the organizer | `MyGamesTest`, `GameChatTest` |
    | "E2E Organized" | tennis | organized by User A | `MyGamesTest` (View Upcoming Games) |
 
-   There are no volleyball games near the Discover spot. The Discover spot (45° N, 135° W) and the games spot (46° N, 135° W) are in the Pacific Ocean, about 111 km apart, so no real game is within Discover's 50 km of either, and the games near one don't show at the other. User B is added to "E2E Chat" only if the account "Bea Tester" exists (see [Setting up User B's emulator](#setting-up-user-bs-emulator)); otherwise the script says so and only Receive Message fails.
+   There are no volleyball games near the Discover spot. The Discover spot (45° N, 135° W) and the games spot (46° N, 135° W) are in the Pacific Ocean, about 111 km apart, so no real game is within Discover's 50 km of either, and the games near one don't show at the other. User B is added to "E2E Chat" only if the account "Bea Tester" exists (see [Setting up User B's emulator](#setting-up-user-bs-name-bea-tester-emulator)); otherwise the script says so and only Receive Message fails.
 3. The seed script prints a token that signs in as the test organizer. It is passed to the tests as the `organizerToken` instrumentation argument, and `TestOrganizer` uses it to cancel or start a game while User A has its join request form open (Join Game 4a and 4b), and to read the game chat.
 
 Every game starts on a different day, 1 to 10 days after the seed runs, so the lists are always in the same order. The tests also need:
@@ -1088,7 +1108,7 @@ The game planning tests also need:
 
 #### Use cases
 
-The tests in `FriendSystemTest` don't depend on each other: each one starts by putting User A and User B in the state it needs, calling the back end as User A (`SignedInUser.kt`), so it doesn't matter what an earlier test or run left. They run in the order of their names (`test1…`, `test2…`, `test3…`) only so that every User B step comes last, in `test3FriendRequestsAndChat`. `test1` and `test2` need nothing from User B.
+The tests in `FriendSystemTest` don't depend on each other: each one starts from the same freshly saved data and removes it afterwards, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests). They run in the order of their names (`test1…` to `test9…`) only so that User B's one step comes last, in `test9ReceiveFriendMessage`. `test1` to `test8` need nothing from User B.
 
 The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest` and `GameChatTest`) can run in any order: each test has its own game, or only reads games no other test changes. So can the game planning tests (`CreateGameTest` and `GamePlanningTest`): each `GamePlanningTest` test has its own game, and each `CreateGameTest` test makes a game with a new title.
 
@@ -1440,7 +1460,7 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the tests, on the main screen.
     - **Test data:** "E2E Chat", joined by User A and User B, with two earlier messages from "Olive Organizer", see [Test data for the game discovery and game chat tests](#test-data-for-the-game-discovery-and-game-chat-tests).
-    - **Receive Message only, User B (manual tester):** the "Bea Tester" account described for Search Users, signed in on another device that uses the same back end, and the User B helper running in a second terminal, see steps 4 and 5 of [Running the tests](#running-the-tests). The account must exist before the tests start, so the seed script can add it to "E2E Chat".
+    - **Receive Message only, User B (manual tester):** the "Bea Tester" account (see [Setting up User B's emulator](#setting-up-user-bs-name-bea-tester-emulator)), signed in on another device that uses the same back end, and the User B helper running in a second terminal, see steps 4 and 5 of [Running the tests](#running-the-tests). The account must exist before the tests start, so the seed script can add it to "E2E Chat".
     - **User A's message:** each run sends a message with the time in it (`E2E sent by the player <time>`), so one run's message can't be mistaken for an earlier one.
 
   - **Expected Behaviors, View Messages (Use Case 6, `viewGameChatMessages_showsEarlierMessagesOldestFirst`):**
@@ -1466,7 +1486,7 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
     | 1. Another member sends a message while the user has the game's chat open. | Open the "E2E Chat" chat and keep it open.<br>**(manual, User B)** On Home, open "E2E Chat", click "Open Chat" and send any message. Press Enter in the User B helper. |
     | 2. System shows the new message right away, from that member. | Without leaving the chat, wait up to 30 seconds until a message showing the sender name "Bea Tester" is on the screen below "E2E bring a ball please". User B's message can say anything, so only its sender name is checked. |
 
-    A game chat's push notification, when the chat isn't open, works the same way as a friend chat's, which `FriendSystemTest` checks.
+    A game chat's push notification, when the chat isn't open, works the same way as a friend chat's. The front-end tests don't check either one; the back-end tests check that it is sent (`send_message`, section 2.1).
 
   - **Test Logs:**
     ```
@@ -1479,9 +1499,8 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **User B (manual tester):** an account named "Bea Tester" exists, made with the app's sign up on another device that uses the same back end. No other user has this name. User B does nothing during this test.
-    - **Set up by the test:** if User A and User B are friends, the test first removes the friendship through the back end as User A (`DELETE /api/friends/{userId}`), since step 6 checks that Bea Tester isn't among User A's friends.
-    - **One device:** User B uses another device, so the tests must only run on User A's emulator, see step 4 of [Running the tests](#running-the-tests).
+    - **Test data:** "Sasha Seeker", who is nobody to User A, saved before the test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests). No other user has this name.
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
 
   - **Expected Behaviors:**
 
@@ -1489,135 +1508,194 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
     | ------------------ | ------------------- |
     | 1. User selects "Friends" in the navigation bar. | Click the "Friends" tab in the bottom bar. |
     | 2. System displays the Friends screen with a search field and the user's friends. | Check that the text "Friends" is on the screen.<br>Check that a text field with the placeholder "Search by name" is on the screen.<br>Check that "Your Friends" is on the screen. |
-    | 3. User types a name in the search field. | Input "Bea Tester" in the text field "Search by name". |
-    | 4. System displays the matching users, best match first. | Wait until a card with the text "Bea Tester" is on the screen.<br>Check that the "Bea Tester" card is the first result. |
+    | 3. User types a name in the search field. | Input "Sasha Seeker" in the text field "Search by name". |
+    | 4. System displays the matching users, best match first. | Wait until a card with the text "Sasha Seeker" is on the screen.<br>Check that the "Sasha Seeker" card is the first result. |
     | 3a. No user matches the name. | Clear the text field.<br>Input "Zqxv Wjkplm" in the text field "Search by name". |
     | 3a1. System displays a message saying nobody was found. | Wait until the text "No one found with that name." is on the screen.<br>Check that there are no person cards on the screen. |
     | 5. User clears the search. | Click the button "Clear search" (the × in the search field). |
-    | 6. System shows the user's friends again. | Check that "Your Friends" is on the screen.<br>Check that the "Bea Tester" card is not on the screen. |
+    | 6. System shows the user's friends again. | Check that "Your Friends" is on the screen.<br>Check that the "Sasha Seeker" card is not on the screen. |
 
   - **Test Logs:**
     ```
     To be added once the test passes on User A's emulator.
     ```
 
-- **Use Case: Send Friend Request (Use Case 5 of the Friend System; main success scenario in `FriendSystemTest.test2SendFriendRequest`, failure scenario 3a in `FriendSystemTest.test3FriendRequestsAndChat`)**
+- **Use Case: Send Friend Request (Use Case 5 of the Friend System; main success scenario in `FriendSystemTest.test2SendFriendRequest`, failure scenario 3a in `FriendSystemTest.test3SendFriendRequestAlreadyReceived`)**
 
-  Send Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. The main success scenario needs nothing from User B. Failure scenario 3a needs User B to send a request, so it runs in `test3FriendRequestsAndChat` with the rest of User B's steps.
+  Send Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **User B (manual tester):** the "Bea Tester" account described for Search Users. User B does nothing during `test2SendFriendRequest`.
-    - **Set up by the test:** the test first makes User A and User B not friends with no pending requests, through the back end as User A: it removes the friendship (`DELETE /api/friends/{userId}`) or declines User B's request (`PATCH /api/friends/requests/{requestId}`) if there is one. Only User B can answer a request User A sent, so if one is left from an earlier run that stopped part way, Terminal 2 shows the step "Open Notifications > Friend requests and click Decline on &lt;User A&gt;'s request, it's left from an earlier run", and the test waits until User B has done it.
-    - **One device:** see step 4 of [Running the tests](#running-the-tests).
-    - **After the test:** User A's request to User B is left pending. `test3FriendRequestsAndChat`'s first User B step declines it, and User B checks its notification then.
+    - **Test data:** "Riley Recipient", nobody to User A, for the main success scenario, and "Dana Asker", who has sent User A a friend request, for 3a. Both are saved before each test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
+    - **Not checked here:** step 5's notification to the other user, since Riley Recipient has no phone. The back-end tests check it (`POST /api/friends/requests`, section 2.1).
 
   - **Expected Behaviors, main success scenario (`test2SendFriendRequest`):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
     | 1. User selects "Friends" in the navigation bar. | Click the "Friends" tab in the bottom bar. |
-    | 2. User searches for the person by name. | Input "Bea Tester" in the text field "Search by name".<br>Wait until a card with the text "Bea Tester" is on the screen. |
-    | 3. System shows the person with a button to add them. | Check that the "Bea Tester" card has a button labelled "Add". |
-    | 4. User selects "Add". | Click the button labelled "Add" on the "Bea Tester" card. |
-    | 5. System sends the request, shows it as sent, and notifies the other user. | Wait until the "Bea Tester" card shows "Request Sent".<br>Check that the "Bea Tester" card has no button labelled "Add".<br>Click the button "Clear search", then input "Bea Tester" in the text field "Search by name".<br>Check that the "Bea Tester" card still shows "Request Sent".<br>The other user's notification is checked by User B at the start of `test3FriendRequestsAndChat` (User B step 1). |
+    | 2. User searches for the person by name. | Input "Riley Recipient" in the text field "Search by name".<br>Wait until a card with the text "Riley Recipient" is on the screen. |
+    | 3. System shows the person with a button to add them. | Check that the "Riley Recipient" card has a button labelled "Add". |
+    | 4. User selects "Add". | Click the button labelled "Add" on the "Riley Recipient" card. |
+    | 5. System sends the request, shows it as sent, and notifies the other user. | Wait until the "Riley Recipient" card shows "Request Sent".<br>Check that the "Riley Recipient" card has no button labelled "Add".<br>Click the button "Clear search", then input "Riley Recipient" in the text field "Search by name".<br>Check that the "Riley Recipient" card still shows "Request Sent". |
 
     The app never shows "Add" while a request is pending, so the server's "already requested" answer can't be reached from the screen. Step 5's second search, which still shows "Request Sent", covers that state.
 
-  - **Expected Behaviors, 3a (start of `test3FriendRequestsAndChat`):**
-
-    The test starts with User A's request to User B pending. If `test2SendFriendRequest` didn't leave one, the test sends it through the back end as User A (`POST /api/friends/requests`). It then gives the app permission to show notifications, clears the notification shade, shows User B's steps in Terminal 2 (see step 8 of [Running the tests](#running-the-tests)), and clicks the "Friends" tab.
+  - **Expected Behaviors, 3a (`test3SendFriendRequestAlreadyReceived`):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1–2. User selects "Friends" and searches for the person by name. | Input "Bea Tester" in the text field "Search by name". |
-    | 3a. The other person already sent the user a request. | **(manual, User B step 1)** Check the "New friend request" notification from User A arrived, open Notifications > Friend requests and click "Decline" on User A's request.<br>**(manual, User B step 2)** Click the "Friends" tab, search for User A and click "Add".<br>Search "Bea Tester" again, once a second for up to 10 minutes, until the card shows "Sent you a request". |
-    | 3a1. System shows that the person already sent a request instead of the "Add" button, and lets the user answer it. | Check that the "Bea Tester" card has no button labelled "Add".<br>Click "Sent you a request" on the "Bea Tester" card.<br>Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Bea Tester" is on the screen.<br>Click the button "Back". |
+    | 1–2. User selects "Friends" and searches for the person by name. | Click the "Friends" tab in the bottom bar.<br>Input "Dana Asker" in the text field "Search by name".<br>Wait until a card with the text "Dana Asker" is on the screen. |
+    | 3a. The other person already sent the user a request. | (Dana Asker's request to User A is saved before the test.)<br>Wait until the "Dana Asker" card shows "Sent you a request". |
+    | 3a1. System shows that the person already sent a request instead of the "Add" button, and lets the user answer it. | Check that the "Dana Asker" card has no button labelled "Add".<br>Click "Sent you a request" on the "Dana Asker" card.<br>Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Dana Asker" is on the screen.<br>Check that the request has buttons labelled "Accept" and "Decline". |
 
   - **Test Logs:**
     ```
     To be added once the tests pass on User A's emulator.
     ```
 
-- **Use Case: Decline Friend Request (Use Case 7 of the Friend System, test `FriendSystemTest.test3FriendRequestsAndChat`)**
+- **Use Case: Decline Friend Request (Use Case 7 of the Friend System, test `FriendSystemTest.test4DeclineFriendRequest`)**
 
-  Decline Friend Request is tested right after Send Friend Request's 3a, with the request User B sent in 3a (User B step 2). It has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. The only failure the app handles, a request that was already answered by the time it is declined, can't be caused from the screen, since the app has no way to withdraw a request.
+  Decline Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. The only failure the app handles, a request that was already answered by the time it is declined, can't be caused from the screen, since the app has no way to withdraw a request.
 
-  - **Before the tests:** as for Send Friend Request's 3a above. When these steps start, User B has a pending friend request to User A.
+  - **Before the tests:**
+    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+    - **Test data:** "Dana Asker", with a pending friend request to User A, saved before the test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
     | 1. User opens their friend requests. | Click the "Notifications" tab in the bottom bar.<br>Click "Friend requests". |
-    | 2. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Bea Tester" is on the screen.<br>Check that the request has buttons labelled "Accept" and "Decline". |
-    | 3. User selects "Decline". | Click the button labelled "Decline" on the request from "Bea Tester". |
-    | 4. System removes the request, and the two users don't become friends. | Wait until the request from "Bea Tester" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen, without a "Bea Tester" card. |
+    | 2. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Dana Asker" is on the screen.<br>Check that the request has buttons labelled "Accept" and "Decline". |
+    | 3. User selects "Decline". | Click the button labelled "Decline" on the request from "Dana Asker". |
+    | 4. System removes the request, and the two users don't become friends. | Wait until the request from "Dana Asker" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen, without a "Dana Asker" card.<br>Input "Dana Asker" in the text field "Search by name", and check that the "Dana Asker" card has a button labelled "Add". |
 
-  - **Test Logs:** the logs of `FriendSystemTest.test3FriendRequestsAndChat` below.
+  - **Test Logs:**
+    ```
+    To be added once the test passes on User A's emulator.
+    ```
 
-- **Use Cases: Accept Friend Request (6), Receive Friend Message (11), Send Friend Message (9, formal Use Case 1), View Friend Messages (10) and Remove Friend (12), test `FriendSystemTest.test3FriendRequestsAndChat`**
+- **Use Case: Accept Friend Request (Use Case 6 of the Friend System, test `FriendSystemTest.test5AcceptFriendRequest`)**
 
-  The same test as Send Friend Request's 3a and Decline Friend Request above covers these five use cases, in this order, after Decline. The two users can only chat, or stop being friends, once they are friends, and User B's message comes before User A's so that one wait covers Receive Friend Message. Send Friend Message's scenario steps come from its formal specification (Requirements and Design section 3.5, Use Case 1). The other four have none, so their scenario steps describe what the app does.
+  Accept Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **User B (manual tester):** the "Bea Tester" account described for Search Users, signed in on another device that uses the same back end, with the User B helper running in Terminal 2. All of User B's steps for this test are shown in Terminal 2 when it starts, see step 8 of [Running the tests](#running-the-tests). The test waits up to 10 minutes for each one to show on User A's emulator. User B can send any message: the test only checks User A's messages by their text, and finds User B's by the sender name "Bea Tester" and where it is in the chat.
-    - **One device:** see step 4 of [Running the tests](#running-the-tests).
-    - **User A's messages:** each run sends messages with the time in them (`E2E hello <time>`, `E2E offline <time>`). Removing a friend deletes their chat, so each run starts with an empty chat, and the time keeps the messages apart even if an old chat was left behind.
-    - **Notifications:** the test allows the app's notifications with `pm grant ... android.permission.POST_NOTIFICATIONS`, and uses UI Automator to clear old notifications and look for new ones in the notification shade. Push notifications must be set up for User A's emulator (the app's `google-services.json`).
-    - **No connection (6a):** the 6a steps turn the phone's Wi-Fi and mobile data off with UI Automator (`svc wifi disable`, `svc data disable`), and back on before trying again, waiting for the phone and the chat to reconnect. They are also turned back on after the test if it fails.
-    - **After the test:** User A and User B are not friends again, and their chat is deleted. If the test fails part way, the next run's tests put the two users back in the state they need by themselves.
+    - **Test data:** "Avery Asker", with a pending friend request to User A, saved before the test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
+    - **Not checked here:** step 5's notification to the other user, since Avery Asker has no phone. The back-end tests check it (`PATCH /api/friends/requests/{requestId}`, section 2.1).
 
-  - **Expected Behaviors, Accept Friend Request (Use Case 6):**
+  - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. The other person sends the user a friend request. | **(manual, User B step 3)** Search for User A again until the card shows "Add", then click "Add".<br>Search "Bea Tester" again, once a second for up to 10 minutes, until the card shows "Sent you a request".<br>Open the notification shade and click "Clear all" (UI Automator), so an older notification can't count for Receive Friend Message. |
+    | 1. The other person sends the user a friend request. | (Avery Asker's request to User A is saved before the test.) |
     | 2. User opens their friend requests. | Click the "Notifications" tab in the bottom bar.<br>Click "Friend requests". |
-    | 3. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Bea Tester" is on the screen.<br>Check that the request has a button labelled "Decline". |
-    | 4. User selects "Accept". | Click the button labelled "Accept" on the request from "Bea Tester". |
-    | 5. System removes the request, makes the two users friends, and notifies the other user. | Wait until the request from "Bea Tester" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Wait until a "Bea Tester" card is on the screen.<br>**(manual, User B step 4, first part)** Check that a "Friend request accepted" notification arrived, and that User A is in User B's friends. |
+    | 3. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Avery Asker" is on the screen.<br>Check that the request has a button labelled "Decline". |
+    | 4. User selects "Accept". | Click the button labelled "Accept" on the request from "Avery Asker". |
+    | 5. System removes the request, makes the two users friends, and notifies the other user. | Wait until the request from "Avery Asker" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen.<br>Wait until an "Avery Asker" card is on the screen. |
 
-  - **Expected Behaviors, Receive Friend Message (Use Case 11):**
+  - **Test Logs:**
+    ```
+    To be added once the test passes on User A's emulator.
+    ```
+
+- **Use Case: Send Friend Message (Use Case 9 of the Friend System, formal Use Case 1, test `FriendSystemTest.test6SendFriendMessage`)**
+
+  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 1).
+
+  - **Before the tests:**
+    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+    - **Test data:** "Charlie Chatter", User A's friend, with their chat, saved before the test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
+    - **User A's messages:** each run sends messages with the time in them (`E2E hello <time>`, `E2E offline <time>`), so a message can't be mistaken for one from an earlier run.
+    - **No connection (6a):** the 6a steps turn the phone's Wi-Fi and mobile data off with UI Automator (`svc wifi disable`, `svc data disable`), and back on before trying again, waiting for the phone and the chat to reconnect. They are also turned back on after the test if it fails.
+    - **Not checked here:** that Charlie Chatter receives the message, since Charlie has no phone. The back-end tests check the message reaches the chat's other members (`send_message`, section 2.1), and `test9ReceiveFriendMessage` checks a message arriving on a phone.
+
+  - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. The friend sends the user a message while the user doesn't have the chat open. | (User A stays on the Friends screen.)<br>**(manual, User B step 4, second part)** Open the chat with User A and send any message. |
-    | 2. System notifies the user with a push notification. | Open the notification shade (UI Automator).<br>Wait up to 10 minutes until a notification titled "Bea" is shown.<br>Close the notification shade. |
-
-    User B sends only this one message. View Friend Messages then checks it is in the chat, and `GameChatTest` checks a message arriving live in an open chat.
-
-  - **Expected Behaviors, Send Friend Message (Use Case 9, formal Use Case 1):**
-
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1. User selects "Friends". | The Friends screen is open after accepting the request above. |
-    | 2. System displays the list of the user's friends. | Check that "Your Friends" is on the screen.<br>Check that a "Bea Tester" card is on the screen. |
-    | 3. User selects a friend. | Click the "Bea Tester" card. |
-    | 4. System opens the chat with that friend. | Wait until the title "Bea Tester" is on the screen.<br>Check that a text field with the placeholder "Message" is on the screen.<br>Check that the button "Send message" is on the screen. |
+    | 1. User selects "Friends". | Click the "Friends" tab in the bottom bar. |
+    | 2. System displays the list of the user's friends. | Check that "Your Friends" is on the screen.<br>Wait until a "Charlie Chatter" card is on the screen. |
+    | 3. User selects a friend. | Click the "Charlie Chatter" card. |
+    | 4. System opens the chat with that friend. | Wait until the title "Charlie Chatter" is on the screen.<br>Check that a text field with the placeholder "Message" is on the screen.<br>Check that the button "Send message" is on the screen. |
     | 5a. User clicked "Send" without typing a message. | Check that the button "Send message" is disabled.<br>Input "   " (only spaces) in the text field "Message".<br>Check that the button "Send message" is still disabled. |
-    | 5a1. System does not send anything and keeps the chat open. | Check that the title "Bea Tester" is still on the screen. |
+    | 5a1. System does not send anything and keeps the chat open. | Check that the title "Charlie Chatter" is still on the screen. |
     | 5. User types a message and clicks "Send". | Clear the text field "Message", then input "E2E hello &lt;time&gt;".<br>Check that the button "Send message" is enabled.<br>Click the button "Send message". |
-    | 6. System sends the message to the friend | Check that the text field "Message" is empty again.<br>Wait until "E2E hello &lt;time&gt;" is on the screen and no message shows "Sending...".<br>**(manual, User B step 5)** Check that User A's message "E2E hello &lt;time&gt;" appears in the chat. |
+    | 6. System sends the message to the friend | Check that the text field "Message" is empty again.<br>Wait until "E2E hello &lt;time&gt;" is on the screen and no message shows "Sending...". |
     | 6a. The message could not be sent (e.g. no internet connection). | Turn the phone's Wi-Fi and mobile data off.<br>Wait until "Connecting..." or "Couldn't reach the server, try again" is on the screen.<br>Input "E2E offline &lt;time&gt;" in the text field "Message" and click the button "Send message". |
     | 6a1. System displays a message saying the message could not be sent and lets the user try again. | Wait until the text "Not sent, check your connection. Tap to try again." is on the screen.<br>Turn Wi-Fi and mobile data back on, and wait for the phone to be online.<br>Wait until neither "Connecting..." nor "Couldn't reach the server, try again" is on the screen.<br>Click "Not sent, check your connection. Tap to try again.".<br>Wait until "E2E offline &lt;time&gt;" is on the screen and no message shows "Sending...".<br>Check that "Not sent, check your connection. Tap to try again." is no longer on the screen. |
 
-  - **Expected Behaviors, View Friend Messages (Use Case 10):**
+  - **Test Logs:**
+    ```
+    To be added once the test passes on User A's emulator.
+    ```
+
+- **Use Case: View Friend Messages (Use Case 10 of the Friend System, test `FriendSystemTest.test7ViewFriendMessages`)**
+
+  View Friend Messages has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
+
+  - **Before the tests:**
+    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+    - **Test data:** "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" from Charlie and then "E2E hi back" from User A, saved before the test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
+
+  - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. User opens the chat with a friend. | Click the button "Back" to return to the Friends screen.<br>Wait until the "Bea Tester" card is on the screen, and click it. |
-    | 2. System shows the earlier messages, oldest at the top and newest at the bottom, each with who sent it. | Wait until "E2E offline &lt;time&gt;" is on the screen.<br>Wait until a message showing the sender name "Bea Tester" (User B's message from Receive Friend Message) is on the screen.<br>Check that User B's message is above "E2E hello &lt;time&gt;", and "E2E hello &lt;time&gt;" is above "E2E offline &lt;time&gt;". |
+    | 1. User opens the chat with a friend. | Click the "Friends" tab in the bottom bar.<br>Wait until the "Charlie Chatter" card is on the screen, and click it. |
+    | 2. System shows the earlier messages, oldest at the top and newest at the bottom, each with who sent it. | Wait until "E2E hi from Charlie" and "E2E hi back" are on the screen.<br>Check that the sender name "Charlie Chatter" is shown on Charlie's message.<br>Check that "E2E hi from Charlie" is above "E2E hi back". |
 
-  - **Expected Behaviors, Remove Friend (Use Case 12):**
+  - **Test Logs:**
+    ```
+    To be added once the test passes on User A's emulator.
+    ```
+
+- **Use Case: Remove Friend (Use Case 12 of the Friend System, test `FriendSystemTest.test8RemoveFriend`)**
+
+  Remove Friend has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
+
+  - **Before the tests:**
+    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+    - **Test data:** "Charlie Chatter", User A's friend, saved before the test and removed after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper:** `scripts/run-e2e-user-b` running in Terminal 2, see step 5 of [Running the tests](#running-the-tests).
+
+  - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. User opens a friend's options and selects "Remove friend". | Click the button "Back" to return to the Friends screen.<br>Wait until the "Bea Tester" card is on the screen.<br>Click the button "More options for Bea Tester", then "Remove friend". |
-    | 2. System asks the user to confirm. | Check that the text "Remove Bea Tester?" is on the screen. |
+    | 1. User opens a friend's options and selects "Remove friend". | Click the "Friends" tab in the bottom bar.<br>Wait until the "Charlie Chatter" card is on the screen.<br>Click the button "More options for Charlie Chatter", then "Remove friend". |
+    | 2. System asks the user to confirm. | Check that the text "Remove Charlie Chatter?" is on the screen. |
     | 3. User confirms. | Click the button "Remove". |
-    | 4. System ends the friendship and removes the friend from the list. | Wait until the "Bea Tester" card is no longer on the screen.<br>Search for "Bea Tester" and check that the card shows the button "Add". |
+    | 4. System ends the friendship and removes the friend from the list. | Wait until the "Charlie Chatter" card is no longer on the screen.<br>Search for "Charlie Chatter" and check that the card shows the button "Add". |
+
+  - **Test Logs:**
+    ```
+    To be added once the test passes on User A's emulator.
+    ```
+
+- **Use Case: Receive Friend Message (Use Case 11 of the Friend System, test `FriendSystemTest.test9ReceiveFriendMessage`)**
+
+  Receive Friend Message has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. This test checks a message arriving live while the chat is open. A message saved straight to the database never reaches an open chat, so the manual tester sends it as User B.
+
+  - **Before the tests:**
+    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+    - **User B (manual tester):** the "Bea Tester" account, signed in on another device that uses the same back end, see [Setting up User B's emulator](#setting-up-user-bs-name-bea-tester-emulator). The test fails straight away if no user has that name. User B can send any message: the test finds it by the sender name "Bea Tester".
+    - **Test data:** the test makes Bea Tester User A's friend, with an empty chat, and removes the friendship and chat after it, see [Test data for the Friend System tests](#test-data-for-the-friend-system-tests).
+    - **Helper and one device:** `scripts/run-e2e-user-b` running in Terminal 2, and the tests running on User A's emulator only, see steps 4, 5 and 8 of [Running the tests](#running-the-tests).
+    - **Not checked here:** the push notification for a message that arrives while the chat isn't open. The back-end tests check that it is sent (`send_message`, section 2.1).
+
+  - **Expected Behaviors:**
+
+    | **Scenario Steps** | **Test Case Steps** |
+    | ------------------ | ------------------- |
+    | 1. The friend sends the user a message while the user has the chat open. | Click the "Friends" tab in the bottom bar.<br>Wait until the "Bea Tester" card is on the screen, and click it.<br>Wait until the title "Bea Tester" is on the screen, and until neither "Connecting..." nor "Couldn't reach the server, try again" is.<br>**(manual, User B)** Click the Friends tab, open the chat with User A and send any message. Press Enter in Terminal 2. |
+    | 2. System shows the new message right away, from that friend. | Without leaving the chat, wait up to 10 minutes until a message showing the sender name "Bea Tester" is on the screen.<br>Check that the title "Bea Tester" is still on the screen. |
 
   - **Test Logs:**
     ```

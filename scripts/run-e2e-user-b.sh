@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 #
-# Shows the manual tester what User B has to do during the frontend E2E tests.
+# The frontend E2E tests' helper, run in a second terminal while
+# scripts/run-frontend-e2e-tests.sh runs. It does two things for the tests on User A's emulator:
 #
-# Run it in a second terminal before or while scripts/run-frontend-e2e-tests.sh runs.
-# Each time a test needs User B, one line starting with "USER B:" is shown. Do that step
-# on User B's device, then press Enter here: the test on User A's emulator carries on.
-# Stop it with Ctrl+C once the tests have finished.
+#   - Runs the SQL a test asks for. The Friend System tests keep their test data, and the SQL
+#     that saves and removes it, in the test file. A test saves its SQL in the app's files and
+#     logs "RUN SQL: <file>". This helper reads that file and runs it in the MySQL container,
+#     then tells the test whether it worked.
+#   - Shows the manual tester what User B has to do. Each time a test needs User B, one line
+#     starting with "USER B:" is shown. Do that step on User B's device, then press Enter here.
+#
+# Start it before the tests, from any folder, and stop it with Ctrl+C once they have finished.
+# Docker must be running, since the tests start the back end in it.
 #
 # If User B's emulator is also connected to adb, set ANDROID_SERIAL to User A's emulator
-# first, as for the tests (see Testing.md, "Running the tests on User A's device only").
+# first, as for the tests (see Testing.md, "Running the tests").
 #
 # Usage: ./scripts/run-e2e-user-b.sh
 
@@ -17,12 +23,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCAL_PROPERTIES="$ROOT/frontend/local.properties"
 
-# must match LOG_TAG, USER_B_DONE_FILE and USER_B_DONE in the E2E tests
+# must match LOG_TAG, the done and result files, and APP_PACKAGE in the E2E tests
 LOG_TAG="FriendSystemTest"
 DONE_FILE="/data/local/tmp/e2e-user-b-done"
 DONE="done"
+SQL_RESULT_FILE="/data/local/tmp/e2e-sql-result"
+SQL_FAILED="failed"
+APP_PACKAGE="com.example.cpen321application"
 
 info() { printf '\033[34m==> %s\033[0m\n' "$1"; }
+warn() { printf '\033[33mWARN: %s\033[0m\n' "$1"; }
 die()  { printf '\033[31mERROR: %s\033[0m\n' "$1"; exit 1; }
 
 # adb from ANDROID_HOME, sdk.dir in frontend/local.properties, or the PATH
@@ -40,16 +50,39 @@ find_adb() {
   fi
 }
 
+# runs the SQL file the test saved in the app's files, in the MySQL container, and writes the
+# result where the test reads it. run-as reads the app's files, which works because the tests
+# use the debug build. The database login is read inside the container, so no password is typed
+run_test_sql() {
+  local file="$1" sql output
+  if ! sql="$("$ADB" exec-out run-as "$APP_PACKAGE" cat "$file" </dev/null)" || [ -z "$sql" ]; then
+    warn "Could not read $file from the app."
+    "$ADB" shell "echo $SQL_FAILED > $SQL_RESULT_FILE" </dev/null
+    return
+  fi
+  if ! output="$(cd "$ROOT" && printf '%s\n' "$sql" | docker compose exec -T mysql-db \
+      sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root "$MYSQL_DATABASE"' 2>&1)"; then
+    warn "The test's SQL failed: $output"
+    "$ADB" shell "echo $SQL_FAILED > $SQL_RESULT_FILE" </dev/null
+    return
+  fi
+  "$ADB" shell "echo $DONE > $SQL_RESULT_FILE" </dev/null
+  info "Ran the test's SQL ($file)."
+}
+
 ADB="$(find_adb)"
 
-# only steps logged from now on, not ones from an earlier run
+# only requests logged from now on, not ones from an earlier run
 SINCE="$("$ADB" shell "date '+%m-%d %H:%M:%S.000'" </dev/null | tr -d '\r')"
 [ -n "$SINCE" ] || die "No device found. Start User A's emulator first."
 
-info "Waiting for User B steps. Keep this open while the E2E tests run, Ctrl+C to stop."
+info "Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop."
 "$ADB" logcat -v raw -s "$LOG_TAG:I" -T "$SINCE" | while IFS= read -r line; do
   line="${line%$'\r'}"
   case "$line" in
+    "RUN SQL: "*)
+      run_test_sql "${line#RUN SQL: }"
+      ;;
     "USER B: "*)
       printf '\n\033[33m%s\033[0m\n' "$line"
       # the pipe is this loop's input, so Enter is read from the terminal

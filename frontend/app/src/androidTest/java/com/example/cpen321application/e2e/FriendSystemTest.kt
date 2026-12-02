@@ -2,7 +2,6 @@ package com.example.cpen321application.e2e
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.util.Log
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -26,29 +25,44 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.SignedInUser
 import com.example.cpen321application.ui.screens.friends.FRIEND_REQUEST_CARD_TAG
 import com.example.cpen321application.ui.screens.friends.PERSON_CARD_TAG
-import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import java.io.File
+
+// the users the tests save before each test, see SEED_SQL. Their names must match it
+private const val SEARCHED_NAME = "Sasha Seeker"
+private const val RECIPIENT_NAME = "Riley Recipient"
+private const val DECLINED_ASKER_NAME = "Dana Asker"
+private const val ACCEPTED_ASKER_NAME = "Avery Asker"
+private const val FRIEND_NAME = "Charlie Chatter"
+
+// the earlier messages in the chat with Charlie Chatter, oldest first, see SEED_SQL
+private const val FRIEND_MESSAGE = "E2E hi from Charlie"
+private const val OWN_MESSAGE = "E2E hi back"
 
 // the name the manual tester gives User B when signing up, no other user may have it
-private const val USER_B_NAME = "Bea Tester"
+private const val USER_B_FIRST_NAME = "Bea"
+private const val USER_B_LAST_NAME = "Tester"
+private const val USER_B_NAME = "$USER_B_FIRST_NAME $USER_B_LAST_NAME"
 
 // a name no user has
 private const val UNKNOWN_NAME = "Zqxv Wjkplm"
 
-// how long to wait for the server's answer to a search
+// how long to wait for the server's answer to a search or a button
 private const val SEARCH_TIMEOUT_MILLIS = 10_000L
+
+// how long scripts/run-e2e-user-b may take to run the test's SQL
+private const val SQL_TIMEOUT_MILLIS = 60_000L
 
 // how long the test waits for the manual tester to do a User B step
 private const val USER_B_TIMEOUT_MILLIS = 600_000L
@@ -56,10 +70,7 @@ private const val USER_B_TIMEOUT_MILLIS = 600_000L
 // how often the test checks again while waiting
 private const val RECHECK_MILLIS = 1_000L
 
-// User B's first name, the title of a notification for their message
-private const val USER_B_FIRST_NAME = "Bea"
-
-// how long a sent message or a notification may take to arrive
+// how long a sent message may take to arrive
 private const val MESSAGE_TIMEOUT_MILLIS = 30_000L
 
 // how long the chat may take to reconnect once the network is back on
@@ -68,31 +79,77 @@ private const val RECONNECT_TIMEOUT_MILLIS = 60_000L
 // what a message that couldn't be sent shows under it
 private const val NOT_SENT_TEXT = "Not sent, check your connection. Tap to try again."
 
-private const val APP_PACKAGE = "com.example.cpen321application"
-
-// the tag the User B steps are logged with. scripts/run-e2e-user-b shows each one in a terminal
+/*  how the test asks scripts/run-e2e-user-b, running in a second terminal, to run its SQL.
+    The test saves the SQL in the app's files and logs "RUN SQL: files/<name>". The helper
+    reads the file with run-as, runs it in the MySQL container, and writes SQL_DONE or
+    SQL_FAILED to SQL_RESULT_FILE, which the test reads with a shell command. The same log
+    tag carries the "USER B:" steps the helper shows the manual tester
+ */
 private const val LOG_TAG = "FriendSystemTest"
+private const val SQL_FILE_NAME = "e2e-friend-test.sql"
+private const val SQL_RESULT_FILE = "/data/local/tmp/e2e-sql-result"
+private const val SQL_DONE = "done"
+private const val SQL_FAILED = "failed"
 
-// friendship_status values the server's user search sends
-private const val NO_FRIENDSHIP = "none"
-private const val FRIENDS = "friends"
-private const val REQUEST_SENT = "request_sent"
-private const val REQUEST_RECEIVED = "request_received"
+/*  removes everything the tests save, so each test starts from nothing an earlier test or
+    run left. Deleting the saved users also deletes their requests, friendships, chats,
+    messages and notifications (ON DELETE CASCADE). User B is a real account, so only their
+    requests, friendship and chat with User A are deleted. @a is User A and @bea is User B,
+    NULL if nobody has User B's name, which makes those three deletes match nothing
+ */
+private const val CLEANUP_SQL = """
+DELETE FROM users WHERE google_id LIKE 'e2e-friend-%';
+DELETE FROM friend_requests WHERE (sender_id = @a AND receiver_id = @bea) OR (sender_id = @bea AND receiver_id = @a);
+DELETE FROM friendships WHERE (user_id = @a AND friend_id = @bea) OR (user_id = @bea AND friend_id = @a);
+DELETE FROM chats WHERE user_low_id = LEAST(@a, @bea) AND user_high_id = GREATEST(@a, @bea);
+"""
+
+/*  the users each test starts with, found again by their Google ids, which no real account
+    has: Sasha, nobody to User A, for Search Users. Riley, nobody to User A, for Send Friend
+    Request. Dana and Avery, who each sent User A a friend request, for Send Friend Request 3a,
+    Decline and Accept. Charlie, User A's friend, with a chat holding one message from each of
+    them, for Send, View and Remove. A friend chat's pair is saved lowest user id first, as
+    the app saves it
+ */
+private const val SEED_SQL = """
+INSERT INTO users (google_id, email, first_name, last_name, birth_year) VALUES
+    ('e2e-friend-sasha', 'e2e-friend-sasha@example.com', 'Sasha', 'Seeker', 1995),
+    ('e2e-friend-riley', 'e2e-friend-riley@example.com', 'Riley', 'Recipient', 1995),
+    ('e2e-friend-dana', 'e2e-friend-dana@example.com', 'Dana', 'Asker', 1995),
+    ('e2e-friend-avery', 'e2e-friend-avery@example.com', 'Avery', 'Asker', 1995),
+    ('e2e-friend-charlie', 'e2e-friend-charlie@example.com', 'Charlie', 'Chatter', 1995);
+SET @dana = (SELECT user_id FROM users WHERE google_id = 'e2e-friend-dana');
+SET @avery = (SELECT user_id FROM users WHERE google_id = 'e2e-friend-avery');
+SET @charlie = (SELECT user_id FROM users WHERE google_id = 'e2e-friend-charlie');
+INSERT INTO friend_requests (sender_id, receiver_id) VALUES (@dana, @a), (@avery, @a);
+INSERT INTO friendships (user_id, friend_id) VALUES (@a, @charlie), (@charlie, @a);
+INSERT INTO chats (user_low_id, user_high_id) VALUES (LEAST(@a, @charlie), GREATEST(@a, @charlie));
+SET @charlie_chat = LAST_INSERT_ID();
+INSERT INTO chat_messages (chat_id, sender_id, text) VALUES
+    (@charlie_chat, @charlie, 'E2E hi from Charlie'),
+    (@charlie_chat, @a, 'E2E hi back');
+"""
+
+// makes User B User A's friend, with an empty chat, for the live message in Receive Friend Message
+private const val USER_B_FRIEND_SQL = """
+INSERT INTO friendships (user_id, friend_id) VALUES (@a, @bea), (@bea, @a);
+INSERT INTO chats (user_low_id, user_high_id) VALUES (LEAST(@a, @bea), GREATEST(@a, @bea));
+"""
 
 /*  E2E tests for the Friend feature (Requirements and Design, use cases 4 to 12).
     User A is the account signed in on this emulator and is tested automatically.
 
     Before the tests:
       - User A is signed in and the app shows its main screen.
-      - User B (manual tester): an account named "Bea Tester" exists, made with the app's
-        sign up on another device, and scripts/run-e2e-user-b runs in a second terminal.
+      - scripts/run-e2e-user-b runs in a second terminal. It runs the SQL below and shows
+        User B's steps.
+      - User B (manual tester), for the last test only: an account named "Bea Tester",
+        made with the app's sign up on another device.
 
-    Each test first puts User A and User B in the state it needs, through the server as
-    User A, so the tests don't depend on each other or on what an earlier run left.
-    test1 and test2 need nothing from User B. All of User B's steps are in test3, shown
-    to the tester together when it starts, and the test waits for each one to show up on
-    User A's side instead of waiting for Enter. The tests run in the order of their names
-    only so that User B's steps come last
+    Every test starts from the same saved users (SEED_SQL), saved straight to the database
+    before it and removed after it (CLEANUP_SQL), so the tests don't depend on each other or
+    on an earlier run. Only the last test needs User B, for a message that arrives live.
+    The tests run in the order of their names only so that User B's step comes last
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -101,23 +158,32 @@ class FriendSystemTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
-    // runs shell commands on the emulator and opens the notification shade, outside the app
+    // runs shell commands on the emulator, outside the app
     private val device: UiDevice = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+
+    // User A's user_id, the @a of the SQL
+    private val userAId: Int by lazy { SignedInUser.userId() }
+
+    // whether this test asked User B for a step, the helper then waits for Enter before it runs more SQL
+    private var askedUserB = false
+
+    @Before
+    fun saveTestUsers() {
+        runSql(CLEANUP_SQL + SEED_SQL)
+    }
 
     // a test that fails while offline must not leave the emulator without a network
     @After
-    fun turnNetworkBackOn() {
+    fun removeTestUsers() {
         setNetwork(on = true)
+        runSql(CLEANUP_SQL, if (askedUserB) USER_B_TIMEOUT_MILLIS else SQL_TIMEOUT_MILLIS)
     }
 
     // Use case 4: Search Users, its main success scenario and failure scenario 3a
     @Test
     fun test1SearchUsers() {
-        // step 6 checks User B isn't among User A's friends
-        if (friendshipWithUserB() == FRIENDS) SignedInUser.removeFriend(userBId())
-
         // 1. User selects "Friends" in the navigation bar
-        composeRule.onNode(hasText("Friends") and hasClickAction()).performClick()
+        openFriends()
 
         // 2. System displays the Friends screen with a search field and the user's friends
         composeRule.onNode(hasText("Friends") and !hasClickAction()).assertIsDisplayed()
@@ -125,11 +191,11 @@ class FriendSystemTest {
         composeRule.onNodeWithText("Your Friends").assertIsDisplayed()
 
         // 3. User types a name in the search field
-        searchField().performTextInput(USER_B_NAME)
+        searchField().performTextInput(SEARCHED_NAME)
 
         // 4. System displays the matching users, best match first
-        waitForPersonCard(USER_B_NAME)
-        composeRule.onAllNodesWithTag(PERSON_CARD_TAG)[0].assert(hasAnyDescendant(hasText(USER_B_NAME)))
+        waitForPersonCard(SEARCHED_NAME)
+        composeRule.onAllNodesWithTag(PERSON_CARD_TAG)[0].assert(hasAnyDescendant(hasText(SEARCHED_NAME)))
 
         // 3a. No user matches the name
         searchField().performTextClearance()
@@ -144,180 +210,126 @@ class FriendSystemTest {
 
         // 6. System shows the user's friends again
         composeRule.onNodeWithText("Your Friends").assertIsDisplayed()
-        composeRule.onAllNodes(personCard(USER_B_NAME)).assertCountEquals(0)
+        composeRule.onAllNodes(personCard(SEARCHED_NAME)).assertCountEquals(0)
     }
 
-    /*  Use case 5: Send Friend Request, its main success scenario. It leaves User A's request
-        to User B pending, which User B declines in test3. Use case 5's failure scenario 3a
-        needs User B, so it's in test3. User B is told about the request by a notification,
-        which they check in test3
+    /*  Use case 5: Send Friend Request, its main success scenario. The notification to the
+        other user isn't checked here, Riley Recipient has no phone
      */
     @Test
     fun test2SendFriendRequest() {
-        startWithNoRequests()
-
         // 1. User selects "Friends" in the navigation bar
-        composeRule.onNode(hasText("Friends") and hasClickAction()).performClick()
+        openFriends()
 
         // 2. User searches for the person by name
-        search(USER_B_NAME)
+        search(RECIPIENT_NAME)
 
         // 3. System shows the person with a button to add them
-        composeRule.onNode(addButton(USER_B_NAME)).assertIsDisplayed()
+        composeRule.onNode(addButton(RECIPIENT_NAME)).assertIsDisplayed()
 
         // 4. User selects "Add"
-        composeRule.onNode(addButton(USER_B_NAME)).performClick()
+        composeRule.onNode(addButton(RECIPIENT_NAME)).performClick()
 
         // 5. System sends the request, shows it as sent, and notifies the other user
-        composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) { cardShows(USER_B_NAME, "Request Sent") }
-        composeRule.onAllNodes(addButton(USER_B_NAME)).assertCountEquals(0)
+        composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) { cardShows(RECIPIENT_NAME, "Request Sent") }
+        composeRule.onAllNodes(addButton(RECIPIENT_NAME)).assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Clear search").performClick()
-        search(USER_B_NAME)
-        composeRule.onNode(personCard(USER_B_NAME) and hasAnyDescendant(hasText("Request Sent"))).assertIsDisplayed()
+        search(RECIPIENT_NAME)
+        composeRule.onNode(personCard(RECIPIENT_NAME) and hasAnyDescendant(hasText("Request Sent"))).assertIsDisplayed()
     }
 
-    /*  Everything that needs User B, in the order User B does their steps:
-        use case 5: Send Friend Request failure scenario 3a, use case 7: Decline Friend Request,
-        use case 6: Accept Friend Request, use case 11: Receive Friend Message, use case 9:
-        Send Friend Message (formal UC1, with failure scenarios 5a and 6a), use case 10: View
-        Friend Messages, and use case 12: Remove Friend, which leaves the two users not
-        friends for the next run. Only User A's own messages are checked by their text, User B
-        can send anything
-     */
+    // Use case 5: Send Friend Request, failure scenario 3a, with Dana Asker's saved request
     @Test
-    fun test3FriendRequestsAndChat() {
-        startWithRequestToUserB()
-        // unique per run, so a message from an earlier run can't be mistaken for this one's
-        val runId = System.currentTimeMillis() / 1000
-        val helloText = "E2E hello $runId"
-        val offlineText = "E2E offline $runId"
-        allowNotifications()
-        clearNotifications()
-        showUserBSteps(SignedInUser.fullName(), helloText)
+    fun test3SendFriendRequestAlreadyReceived() {
+        // 1. User selects "Friends"   2. User searches for the person by name
+        openFriends()
+        search(DECLINED_ASKER_NAME)
 
-        composeRule.onNode(hasText("Friends") and hasClickAction()).performClick()
-        requestAlreadyReceived()
-        declineFriendRequest()
-        acceptFriendRequest()
-        receiveFriendMessage()
-        sendFriendMessage(helloText, offlineText)
-        viewFriendMessages(helloText, offlineText)
-        removeFriend()
-    }
-
-    /*  shows the manual tester all of User B's steps for test3 at once. scripts/run-e2e-user-b
-        shows them one at a time, the next after Enter. The test doesn't wait for Enter, it
-        waits for each step to show up on User A's side
-     */
-    private fun showUserBSteps(userAName: String, helloText: String) {
-        listOf(
-            "Check a 'New friend request' notification from $userAName arrived, then open " +
-                "Notifications > Friend requests and click Decline on $userAName's request",
-            "Click the Friends tab, search for \"$userAName\" and click Add",
-            "Wait until $userAName declines your request: search for \"$userAName\" again until " +
-                "the card shows Add, then click Add",
-            "Wait until $userAName accepts: check a 'Friend request accepted' notification " +
-                "arrived and $userAName is in Your Friends, then open the chat with $userAName " +
-                "and send any message",
-            "Check $userAName's message \"$helloText\" appears in the chat. That's all for User B",
-        ).forEach { step -> Log.i(LOG_TAG, "USER B: $step") }
-    }
-
-    // Use case 5 failure scenario 3a: User B declines User A's request and sends one back
-    private fun requestAlreadyReceived() {
         // 3a. The other person already sent the user a request
-        searchUntilCardShows(USER_B_NAME, "Sent you a request")
+        composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) { cardShows(DECLINED_ASKER_NAME, "Sent you a request") }
 
         // 3a1. System shows that the person already sent a request instead of the "Add" button,
         //      and lets the user answer it
-        composeRule.onAllNodes(addButton(USER_B_NAME)).assertCountEquals(0)
-        composeRule.onNode(hasText("Sent you a request") and hasAnyAncestor(personCard(USER_B_NAME))).performClick()
+        composeRule.onAllNodes(addButton(DECLINED_ASKER_NAME)).assertCountEquals(0)
+        composeRule.onNode(hasText("Sent you a request") and hasAnyAncestor(personCard(DECLINED_ASKER_NAME))).performClick()
         composeRule.onNodeWithText("Friend Requests").assertIsDisplayed()
-        waitForRequestCard(USER_B_NAME)
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        waitForRequestCard(DECLINED_ASKER_NAME)
+        composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Accept")).assertIsDisplayed()
+        composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Decline")).assertIsDisplayed()
     }
 
-    // Use case 7: Decline Friend Request, with the request User B sent in 3a
-    private fun declineFriendRequest() {
+    // Use case 7: Decline Friend Request, with Dana Asker's saved request
+    @Test
+    fun test4DeclineFriendRequest() {
         // 1. User opens their friend requests
-        composeRule.onNode(hasText("Notifications") and hasClickAction()).performClick()
-        composeRule.onNode(hasText("Friend requests") and hasClickAction()).performClick()
+        openFriendRequests()
 
         // 2. System lists the requests waiting for an answer, each with Accept and Decline
         composeRule.onNodeWithText("Friend Requests").assertIsDisplayed()
-        waitForRequestCard(USER_B_NAME)
-        composeRule.onNode(requestButton(USER_B_NAME, "Accept")).assertIsDisplayed()
-        composeRule.onNode(requestButton(USER_B_NAME, "Decline")).assertIsDisplayed()
+        waitForRequestCard(DECLINED_ASKER_NAME)
+        composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Accept")).assertIsDisplayed()
+        composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Decline")).assertIsDisplayed()
 
         // 3. User selects "Decline"
-        composeRule.onNode(requestButton(USER_B_NAME, "Decline")).performClick()
+        composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Decline")).performClick()
 
         // 4. System removes the request, and the two users don't become friends
         composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) {
-            composeRule.onAllNodes(requestCard(USER_B_NAME)).fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodes(requestCard(DECLINED_ASKER_NAME)).fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNode(hasText("Friends") and hasClickAction()).performClick()
-        clearSearchIfAny()
+        openFriends()
         composeRule.onNodeWithText("Your Friends").assertIsDisplayed()
-        composeRule.onAllNodes(personCard(USER_B_NAME)).assertCountEquals(0)
+        composeRule.onAllNodes(personCard(DECLINED_ASKER_NAME)).assertCountEquals(0)
+        search(DECLINED_ASKER_NAME)
+        composeRule.onNode(addButton(DECLINED_ASKER_NAME)).assertIsDisplayed()
     }
 
-    // Use case 6: Accept Friend Request, ends on the Friends screen with User B as a friend
-    private fun acceptFriendRequest() {
-        // 1. The other person sends the user a friend request
-        searchUntilCardShows(USER_B_NAME, "Sent you a request")
-        // so the notification receiveFriendMessage waits for can't be an older one
-        clearNotifications()
-
+    /*  Use case 6: Accept Friend Request, with Avery Asker's saved request. The notification to
+        the other user isn't checked here, Avery Asker has no phone
+     */
+    @Test
+    fun test5AcceptFriendRequest() {
+        // 1. The other person sends the user a friend request (saved before the test)
         // 2. User opens their friend requests
-        composeRule.onNode(hasText("Notifications") and hasClickAction()).performClick()
-        composeRule.onNode(hasText("Friend requests") and hasClickAction()).performClick()
+        openFriendRequests()
 
         // 3. System lists the requests waiting for an answer, each with Accept and Decline
         composeRule.onNodeWithText("Friend Requests").assertIsDisplayed()
-        waitForRequestCard(USER_B_NAME, MESSAGE_TIMEOUT_MILLIS)
-        composeRule.onNode(requestButton(USER_B_NAME, "Decline")).assertIsDisplayed()
+        waitForRequestCard(ACCEPTED_ASKER_NAME)
+        composeRule.onNode(requestButton(ACCEPTED_ASKER_NAME, "Decline")).assertIsDisplayed()
 
         // 4. User selects "Accept"
-        composeRule.onNode(requestButton(USER_B_NAME, "Accept")).performClick()
+        composeRule.onNode(requestButton(ACCEPTED_ASKER_NAME, "Accept")).performClick()
 
-        // 5. System removes the request, makes the two users friends, and notifies the other
-        //    user, which User B checks
+        // 5. System removes the request, makes the two users friends, and notifies the other user
         composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) {
-            composeRule.onAllNodes(requestCard(USER_B_NAME)).fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodes(requestCard(ACCEPTED_ASKER_NAME)).fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNode(hasText("Friends") and hasClickAction()).performClick()
-        clearSearchIfAny()
-        waitForPersonCard(USER_B_NAME)
-    }
-
-    /*  Use case 11: Receive Friend Message, as a notification since the user doesn't have the
-        chat open. User B sends one message once they see User A accepted, which
-        viewFriendMessages then finds in the chat. GameChatTest covers a message arriving live
-        in an open chat
-     */
-    private fun receiveFriendMessage() {
-        // 1. The friend sends the user a message while the user doesn't have the chat open
-        // 2. System notifies the user with a push notification
-        device.openNotification()
-        val notified = device.wait(Until.hasObject(By.text(USER_B_FIRST_NAME)), USER_B_TIMEOUT_MILLIS)
-        device.pressBack()
-        if (!notified) throw AssertionError("No notification titled \"$USER_B_FIRST_NAME\" arrived")
-    }
-
-    // Use case 9: Send Friend Message (formal UC1, with 5a and 6a), ends in the chat with User B
-    private fun sendFriendMessage(helloText: String, offlineText: String) {
-        // 1. User selects "Friends"   2. System displays the list of the user's friends
+        openFriends()
         composeRule.onNodeWithText("Your Friends").assertIsDisplayed()
-        composeRule.onNode(personCard(USER_B_NAME)).assertIsDisplayed()
+        waitForPersonCard(ACCEPTED_ASKER_NAME)
+    }
+
+    // Use case 9: Send Friend Message (formal UC1, with failure scenarios 5a and 6a), with Charlie Chatter
+    @Test
+    fun test6SendFriendMessage() {
+        // unique per run, so the message can't be mistaken for one from an earlier run
+        val runId = System.currentTimeMillis() / 1000
+        val helloText = "E2E hello $runId"
+        val offlineText = "E2E offline $runId"
+
+        // 1. User selects "Friends"
+        openFriends()
+
+        // 2. System displays the list of the user's friends
+        composeRule.onNodeWithText("Your Friends").assertIsDisplayed()
+        waitForPersonCard(FRIEND_NAME)
 
         // 3. User selects a friend
-        composeRule.onNode(personCard(USER_B_NAME)).performClick()
+        composeRule.onNode(personCard(FRIEND_NAME)).performClick()
 
         // 4. System opens the chat with that friend
-        composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) {
-            composeRule.onAllNodes(chatTitle()).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForChat(FRIEND_NAME)
         messageField().assert(hasText("Message"))
         sendButton().assertIsDisplayed()
 
@@ -327,7 +339,7 @@ class FriendSystemTest {
         sendButton().assertIsNotEnabled()
 
         // 5a1. System does not send anything and keeps the chat open
-        composeRule.onNode(chatTitle()).assertIsDisplayed()
+        composeRule.onNode(chatTitle(FRIEND_NAME)).assertIsDisplayed()
 
         // 5. User types a message and clicks "Send"
         messageField().performTextClearance()
@@ -335,7 +347,7 @@ class FriendSystemTest {
         sendButton().assertIsEnabled()
         sendButton().performClick()
 
-        // 6. System sends the message to the friend, which User B checks
+        // 6. System sends the message to the friend
         messageField().assert(hasText("Message"))
         waitForSentMessage(helloText)
 
@@ -355,88 +367,111 @@ class FriendSystemTest {
         composeRule.onAllNodes(hasText(NOT_SENT_TEXT)).assertCountEquals(0)
     }
 
-    // Use case 10: View Friend Messages, starting in the chat with User B
-    private fun viewFriendMessages(helloText: String, offlineText: String) {
+    // Use case 10: View Friend Messages, with the two saved messages in the chat with Charlie Chatter
+    @Test
+    fun test7ViewFriendMessages() {
         // 1. User opens the chat with a friend
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        waitForPersonCard(USER_B_NAME)
-        composeRule.onNode(personCard(USER_B_NAME)).performClick()
+        openFriends()
+        waitForPersonCard(FRIEND_NAME)
+        composeRule.onNode(personCard(FRIEND_NAME)).performClick()
 
         // 2. System shows the earlier messages, oldest at the top and newest at the bottom,
-        //    each with who sent it: User B's message from receiveFriendMessage, then User A's two
-        waitForText(offlineText, MESSAGE_TIMEOUT_MILLIS)
-        composeRule.waitUntil(MESSAGE_TIMEOUT_MILLIS) {
-            composeRule.onAllNodes(userBSenderName()).fetchSemanticsNodes().isNotEmpty()
+        //    each with who sent it
+        waitForText(FRIEND_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
+        waitForText(OWN_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
+        composeRule.onAllNodes(senderName(FRIEND_NAME)).fetchSemanticsNodes().let { senders ->
+            if (senders.isEmpty()) throw AssertionError("Charlie Chatter's message doesn't show who sent it")
         }
-        if (topOf(userBSenderName()) >= topOf(hasText(helloText))) {
-            throw AssertionError("User B's message isn't above \"$helloText\"")
-        }
-        if (topOf(hasText(helloText)) >= topOf(hasText(offlineText))) {
-            throw AssertionError("\"$helloText\" isn't above \"$offlineText\"")
+        if (topOf(hasText(FRIEND_MESSAGE)) >= topOf(hasText(OWN_MESSAGE))) {
+            throw AssertionError("\"$FRIEND_MESSAGE\" isn't above \"$OWN_MESSAGE\"")
         }
     }
 
-    // Use case 12: Remove Friend, starting in the chat with User B
-    private fun removeFriend() {
+    // Use case 12: Remove Friend, with Charlie Chatter
+    @Test
+    fun test8RemoveFriend() {
         // 1. User opens a friend's options on the Friends screen and selects "Remove friend"
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        waitForPersonCard(USER_B_NAME)
-        composeRule.onNodeWithContentDescription("More options for $USER_B_NAME").performClick()
+        openFriends()
+        waitForPersonCard(FRIEND_NAME)
+        composeRule.onNodeWithContentDescription("More options for $FRIEND_NAME").performClick()
         composeRule.onNodeWithText("Remove friend").performClick()
 
         // 2. System asks the user to confirm   3. User confirms
-        composeRule.onNodeWithText("Remove $USER_B_NAME?").assertIsDisplayed()
+        composeRule.onNodeWithText("Remove $FRIEND_NAME?").assertIsDisplayed()
         composeRule.onNode(hasText("Remove") and hasClickAction()).performClick()
 
         // 4. System ends the friendship and removes the friend from the list
         composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) {
-            composeRule.onAllNodes(personCard(USER_B_NAME)).fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodes(personCard(FRIEND_NAME)).fetchSemanticsNodes().isEmpty()
         }
-        search(USER_B_NAME)
-        composeRule.onNode(addButton(USER_B_NAME)).assertIsDisplayed()
+        search(FRIEND_NAME)
+        composeRule.onNode(addButton(FRIEND_NAME)).assertIsDisplayed()
     }
 
-    // User B as the server's user search sends them to User A
-    private fun userB(): JSONObject = SignedInUser.findUser(USER_B_NAME)
-        ?: throw AssertionError("No user is named $USER_B_NAME, User B must sign up in the app first")
-
-    private fun userBId(): Int = userB().getInt("user_id")
-
-    private fun friendshipWithUserB(): String = userB().getString("friendship_status")
-
-    /*  makes User A and User B not friends, with no pending requests. Only User B can answer
-        User A's request, so if one is left from an earlier run that stopped early, User B is
-        asked to decline it. A run that finishes never leaves one
+    /*  Use case 11: Receive Friend Message, a message arriving live while the user has the
+        chat open. User B (manual tester) sends it, since a message saved straight to the
+        database never reaches an open chat. User B is made User A's friend before it
      */
-    private fun startWithNoRequests() {
-        when (friendshipWithUserB()) {
-            FRIENDS -> SignedInUser.removeFriend(userBId())
-            REQUEST_RECEIVED -> SignedInUser.declineFriendRequestFrom(userBId())
-            REQUEST_SENT -> {
-                Log.i(LOG_TAG, "USER B: Open Notifications > Friend requests and click Decline on " +
-                    "${SignedInUser.fullName()}'s request, it's left from an earlier run")
-                waitForFriendshipWithUserB(NO_FRIENDSHIP)
+    @Test
+    fun test9ReceiveFriendMessage() {
+        if (SignedInUser.findUser(USER_B_NAME) == null) {
+            throw AssertionError("No user is named $USER_B_NAME, User B must sign up in the app first")
+        }
+        runSql(USER_B_FRIEND_SQL)
+
+        // the user opens the chat with their friend and keeps it open
+        openFriends()
+        waitForPersonCard(USER_B_NAME)
+        composeRule.onNode(personCard(USER_B_NAME)).performClick()
+        waitForChat(USER_B_NAME)
+        composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { !chatIsOffline() }
+
+        // 1. The friend sends the user a message
+        askedUserB = true
+        Log.i(LOG_TAG, "USER B: Click the Friends tab, open the chat with ${SignedInUser.fullName()} " +
+            "and send any message")
+
+        // 2. System shows the new message right away, from that friend
+        composeRule.waitUntil(USER_B_TIMEOUT_MILLIS) {
+            composeRule.onAllNodes(senderName(USER_B_NAME)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(chatTitle(USER_B_NAME)).assertIsDisplayed()
+    }
+
+    /*  has scripts/run-e2e-user-b run the SQL, after setting @a to User A and @bea to User B.
+        Fails if the helper reports an error or doesn't answer in time
+     */
+    private fun runSql(sql: String, timeoutMillis: Long = SQL_TIMEOUT_MILLIS) {
+        val variables = "SET @a = $userAId;\n" +
+            "SET @bea = (SELECT user_id FROM users WHERE first_name = '$USER_B_FIRST_NAME' " +
+            "AND last_name = '$USER_B_LAST_NAME' LIMIT 1);\n"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        File(context.filesDir, SQL_FILE_NAME).writeText(variables + sql)
+        device.executeShellCommand("rm -f $SQL_RESULT_FILE")
+        Log.i(LOG_TAG, "RUN SQL: files/$SQL_FILE_NAME")
+
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (true) {
+            when (device.executeShellCommand("cat $SQL_RESULT_FILE").trim()) {
+                SQL_DONE -> break
+                SQL_FAILED -> throw AssertionError("scripts/run-e2e-user-b couldn't run the test's SQL, its terminal says why")
             }
-        }
-    }
-
-    // makes User A's friend request to User B the only one between them, as test2 leaves it
-    private fun startWithRequestToUserB() {
-        when (friendshipWithUserB()) {
-            FRIENDS -> SignedInUser.removeFriend(userBId())
-            REQUEST_RECEIVED -> SignedInUser.declineFriendRequestFrom(userBId())
-        }
-        if (friendshipWithUserB() == NO_FRIENDSHIP) SignedInUser.sendFriendRequest(userBId())
-    }
-
-    private fun waitForFriendshipWithUserB(status: String) {
-        val deadline = System.currentTimeMillis() + USER_B_TIMEOUT_MILLIS
-        while (friendshipWithUserB() != status) {
             if (System.currentTimeMillis() > deadline) {
-                throw AssertionError("User B's step wasn't done in time, the friendship is still not $status")
+                throw AssertionError("scripts/run-e2e-user-b didn't run the test's SQL, start it in a second terminal before the tests")
             }
             Thread.sleep(RECHECK_MILLIS)
         }
+        device.executeShellCommand("rm -f $SQL_RESULT_FILE")
+    }
+
+    private fun openFriends() {
+        composeRule.onNode(hasText("Friends") and hasClickAction()).performClick()
+        clearSearchIfAny()
+    }
+
+    private fun openFriendRequests() {
+        composeRule.onNode(hasText("Notifications") and hasClickAction()).performClick()
+        composeRule.onNode(hasText("Friend requests") and hasClickAction()).performClick()
     }
 
     // the Friends screen's search field, the only text field on it
@@ -454,19 +489,6 @@ class FriendSystemTest {
         composeRule.onAllNodes(personCard(name) and hasAnyDescendant(hasText(text)))
             .fetchSemanticsNodes().isNotEmpty()
 
-    // searches again until the person's card shows the text, since it changes when User B does their step
-    private fun searchUntilCardShows(name: String, text: String) {
-        val deadline = System.currentTimeMillis() + USER_B_TIMEOUT_MILLIS
-        search(name)
-        while (!cardShows(name, text)) {
-            if (System.currentTimeMillis() > deadline) {
-                throw AssertionError("User B's step wasn't done in time, the $name card never showed \"$text\"")
-            }
-            Thread.sleep(RECHECK_MILLIS)
-            search(name)
-        }
-    }
-
     // the Add button on the person's card
     private fun addButton(name: String): SemanticsMatcher =
         hasText("Add") and hasClickAction() and hasAnyAncestor(personCard(name))
@@ -479,8 +501,8 @@ class FriendSystemTest {
     private fun requestButton(name: String, label: String): SemanticsMatcher =
         hasText(label) and hasClickAction() and hasAnyAncestor(requestCard(name))
 
-    private fun waitForRequestCard(name: String, timeoutMillis: Long = SEARCH_TIMEOUT_MILLIS) {
-        composeRule.waitUntil(timeoutMillis) {
+    private fun waitForRequestCard(name: String) {
+        composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) {
             composeRule.onAllNodes(requestCard(name)).fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -495,11 +517,17 @@ class FriendSystemTest {
     private fun personCard(name: String): SemanticsMatcher =
         hasTestTag(PERSON_CARD_TAG) and (hasText(name) or hasAnyDescendant(hasText(name)))
 
-    // the chat's title, User B's name without the tap to open a profile that a message's sender name has
-    private fun chatTitle(): SemanticsMatcher = hasText(USER_B_NAME) and !hasClickAction()
+    // the chat's title, the friend's name without the tap to open a profile that a message's sender name has
+    private fun chatTitle(name: String): SemanticsMatcher = hasText(name) and !hasClickAction()
 
-    // the sender name on User B's messages, which opens their profile when tapped
-    private fun userBSenderName(): SemanticsMatcher = hasText(USER_B_NAME) and hasClickAction()
+    // the sender name on the friend's messages, which opens their profile when tapped
+    private fun senderName(name: String): SemanticsMatcher = hasText(name) and hasClickAction()
+
+    private fun waitForChat(name: String) {
+        composeRule.waitUntil(SEARCH_TIMEOUT_MILLIS) {
+            composeRule.onAllNodes(chatTitle(name)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     // the chat's box to write in, the only text field on the chat screen
     private fun messageField() = composeRule.onNode(hasSetTextAction())
@@ -522,21 +550,6 @@ class FriendSystemTest {
     // how far down the screen the first node matching the matcher starts
     private fun topOf(matcher: SemanticsMatcher): Float =
         composeRule.onAllNodes(matcher).fetchSemanticsNodes().first().boundsInRoot.top
-
-    // Android 13+ only shows the app's notifications once it's allowed to
-    private fun allowNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            device.executeShellCommand("pm grant $APP_PACKAGE android.permission.POST_NOTIFICATIONS")
-        }
-    }
-
-    // clears the notification shade, so a notification from an earlier run can't be mistaken for a new one
-    private fun clearNotifications() {
-        device.openNotification()
-        val clearAll = device.wait(Until.findObject(By.text("Clear all")), 3_000L)
-        if (clearAll != null) clearAll.click() else device.pressBack()
-        device.waitForIdle()
-    }
 
     // turns the phone's Wi-Fi and mobile data on or off, outside the app
     private fun setNetwork(on: Boolean) {
