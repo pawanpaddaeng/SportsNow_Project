@@ -61,7 +61,7 @@ INSERT INTO chat_messages (chat_id, sender_id, text)
     case 7) in Requirements and Design, section 3.4. FriendSystemTest covers these use cases,
     View Messages (use case 6) and formal Use Case 1's failure scenarios in a friend chat, which
     uses the same chat screen. These tests cover what is particular to a game's chat: opening it
-    from the game, and messages reaching, or coming from, another player of the game. Each test
+    from the game, and messages reaching, or coming from, another player of the game. The test
     opens the chat from Home > the game > Open Chat, which also checks its earlier messages load.
 
     Before the tests:
@@ -89,43 +89,39 @@ class GameChatTest {
         val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
     }
 
-    // Send Message: a player sends a message to the game's other players
+    /*  Receive Message, then Send Message, in the chat of a game the player joined: with the
+        chat open, another player's message arrives live, and the message the player sends
+        reaches the game's other players
+     */
     @Test
-    fun sendGameChatMessage_reachesTheOtherPlayers() {
-        val text = "E2E sent by the player ${System.currentTimeMillis()}"
+    fun gameChat_receivesAndSendsMessages() {
+        val runId = System.currentTimeMillis()
+        val liveText = "E2E live from the organizer $runId"
+        val sentText = "E2E sent by the player $runId"
 
         // the player opens the chat of a game they joined
         openGameChat()
 
-        // the player types a message and sends it
-        composeRule.onNode(hasSetTextAction()).performTextInput(text)
+        // Receive Message: another player of the game, its organizer, sends a message through
+        // the server, as their phone would
+        TestOrganizer.sendChatMessage(CHAT_GAME, liveText)
+
+        // the system shows it below the earlier messages, from the organizer, without the player
+        // doing anything
+        composeRule.waitForText(liveText, LOAD_TIMEOUT_MILLIS)
+        assertTrue("The new message should be below the earlier ones", top(liveText) > top(NEWER_MESSAGE))
+        assertTrue("$ORGANIZER_NAME's name should be on each of their messages", nodeCount(hasText(ORGANIZER_NAME)) >= 3)
+
+        // Send Message: the player types a message and sends it
+        composeRule.onNode(hasSetTextAction()).performTextInput(sentText)
         composeRule.onNodeWithContentDescription("Send message").assertIsEnabled().performClick()
 
         // the system shows it in the chat, empties the box, and sends it to the game's other
         // players: the organizer reads it from the chat through the server
-        composeRule.waitForText(text)
-        composeRule.onNodeWithText(text).assertIsDisplayed()
+        composeRule.waitForText(sentText)
+        composeRule.onNodeWithText(sentText).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Send message").assertIsNotEnabled()
-        composeRule.waitUntil(LOAD_TIMEOUT_MILLIS) { text in TestOrganizer.chatMessageTexts(CHAT_GAME) }
-    }
-
-    // Receive Message: a player with the game's chat open sees another player's message as it's sent
-    @Test
-    fun receiveGameChatMessage_showsNewMessageLive() {
-        val text = "E2E live from the organizer ${System.currentTimeMillis()}"
-
-        // the player has the game's chat open
-        openGameChat()
-
-        // another player of the game, its organizer, sends a message through the server, as
-        // their phone would
-        TestOrganizer.sendChatMessage(CHAT_GAME, text)
-
-        // the system shows it below the earlier messages, from the organizer, without the player
-        // doing anything
-        composeRule.waitForText(text, LOAD_TIMEOUT_MILLIS)
-        assertTrue("The new message should be below the earlier ones", top(text) > top(NEWER_MESSAGE))
-        assertTrue("$ORGANIZER_NAME's name should be on each of their messages", nodeCount(hasText(ORGANIZER_NAME)) >= 3)
+        composeRule.waitUntil(LOAD_TIMEOUT_MILLIS) { sentText in TestOrganizer.chatMessageTexts(CHAT_GAME) }
     }
 
     /*  Home > "E2E Chat" > Open Chat, then waits until the earlier messages have loaded and the

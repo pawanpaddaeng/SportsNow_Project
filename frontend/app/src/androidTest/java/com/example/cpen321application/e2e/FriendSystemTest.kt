@@ -51,7 +51,7 @@ private const val FRIEND_NAME = "Charlie Chatter"
 private const val FRIEND_MESSAGE = "E2E hi from Charlie"
 private const val OWN_MESSAGE = "E2E hi back"
 
-// Charlie Chatter's Google id in SEED_SQL, which test9 sends a live message as
+// Charlie Chatter's Google id in SEED_SQL, which test3 sends a live message as
 private const val FRIEND_GOOGLE_ID = "e2e-friend-charlie"
 
 // a name no user has
@@ -109,13 +109,15 @@ INSERT INTO chat_messages (chat_id, sender_id, text) VALUES
     Before the tests:
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal. It runs the SQL below and makes the
-        token test9 sends a live message with.
+        token test3 sends a live message with.
 
+    Three tests, each covering the use cases that follow on from each other in the app:
+    searching and sending a request, answering requests, and everything in a friend's chat.
     Every test starts from the same saved users (SEED_SQL), saved straight to the database
     before it, after removing what an earlier test left (CLEANUP_SQL), and removed once after
     the last test (TestDataCleanup), so the tests don't depend on each other or
     on an earlier run. No manual tester is needed: the other users are the saved test users,
-    and the one that has to act live, Charlie Chatter in test9, is driven by the test through
+    and the one that has to act live, Charlie Chatter in test3, is driven by the test through
     the server's chat WebSocket, as Charlie's own phone would
  */
 @RunWith(AndroidJUnit4::class)
@@ -145,9 +147,13 @@ class FriendSystemTest {
         setNetwork(on = true)
     }
 
-    // Use case 4: Search Users, its main success scenario and failure scenario 3a
+    /*  Use case 4: Search Users, its main success scenario and failure scenario 3a, then from the
+        same screen use case 5: Send Friend Request, its main success scenario, with Riley
+        Recipient. The notification to the other user isn't checked here, Riley has no phone
+     */
     @Test
-    fun test1SearchUsers() {
+    fun test1SearchAndSendFriendRequest() {
+        // Use case 4: Search Users
         // 1. User selects "Friends" in the navigation bar
         openFriends()
 
@@ -177,16 +183,9 @@ class FriendSystemTest {
         // 6. System shows the user's friends again
         composeRule.onNodeWithText("Your Friends").assertIsDisplayed()
         composeRule.onAllNodes(personCard(SEARCHED_NAME)).assertCountEquals(0)
-    }
 
-    /*  Use case 5: Send Friend Request, its main success scenario. The notification to the
-        other user isn't checked here, Riley Recipient has no phone
-     */
-    @Test
-    fun test2SendFriendRequest() {
-        // 1. User selects "Friends" in the navigation bar
-        openFriends()
-
+        // Use case 5: Send Friend Request
+        // 1. User selects "Friends" in the navigation bar (the Friends screen is already open)
         // 2. User searches for the person by name
         search(RECIPIENT_NAME)
 
@@ -204,9 +203,14 @@ class FriendSystemTest {
         composeRule.onNode(personCard(RECIPIENT_NAME) and hasAnyDescendant(hasText("Request Sent"))).assertIsDisplayed()
     }
 
-    // Use case 5: Send Friend Request, failure scenario 3a, with Dana Asker's saved request
+    /*  Use case 5: Send Friend Request, failure scenario 3a, with Dana Asker's saved request,
+        then use case 7: Decline Friend Request with that same request, and use case 6: Accept
+        Friend Request with Avery Asker's saved request. The notification to the other user in
+        Accept isn't checked here, Avery has no phone
+     */
     @Test
-    fun test3SendFriendRequestAlreadyReceived() {
+    fun test2AnswerFriendRequests() {
+        // Use case 5: Send Friend Request, failure scenario 3a
         // 1. User selects "Friends"   2. User searches for the person by name
         openFriends()
         search(DECLINED_ASKER_NAME)
@@ -222,11 +226,9 @@ class FriendSystemTest {
         waitForRequestCard(DECLINED_ASKER_NAME)
         composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Accept")).assertIsDisplayed()
         composeRule.onNode(requestButton(DECLINED_ASKER_NAME, "Decline")).assertIsDisplayed()
-    }
+        composeRule.onNodeWithContentDescription("Back").performClick()
 
-    // Use case 7: Decline Friend Request, with Dana Asker's saved request
-    @Test
-    fun test4DeclineFriendRequest() {
+        // Use case 7: Decline Friend Request, with Dana Asker's request
         // 1. User opens their friend requests
         openFriendRequests()
 
@@ -248,13 +250,8 @@ class FriendSystemTest {
         composeRule.onAllNodes(personCard(DECLINED_ASKER_NAME)).assertCountEquals(0)
         search(DECLINED_ASKER_NAME)
         composeRule.onNode(addButton(DECLINED_ASKER_NAME)).assertIsDisplayed()
-    }
 
-    /*  Use case 6: Accept Friend Request, with Avery Asker's saved request. The notification to
-        the other user isn't checked here, Avery Asker has no phone
-     */
-    @Test
-    fun test5AcceptFriendRequest() {
+        // Use case 6: Accept Friend Request, with Avery Asker's request
         // 1. The other person sends the user a friend request (saved before the test)
         // 2. User opens their friend requests
         openFriendRequests()
@@ -276,14 +273,25 @@ class FriendSystemTest {
         waitForPersonCard(ACCEPTED_ASKER_NAME)
     }
 
-    // Use case 9: Send Friend Message (formal UC1, with failure scenarios 5a and 6a), with Charlie Chatter
+    /*  Everything in the chat with Charlie Chatter, User A's saved friend: use case 9: Send
+        Friend Message (formal UC1) steps 1 to 4 open the chat, then use case 10: View Friend
+        Messages with the two saved messages, use case 11: Receive Friend Message with a message
+        Charlie sends while the chat is open, the rest of use case 9 with failure scenarios 5a and
+        6a, and last use case 12: Remove Friend. Charlie's message is sent through the server's
+        chat WebSocket, as Charlie's phone would, since a message saved straight to the database
+        never reaches an open chat
+     */
     @Test
-    fun test6SendFriendMessage() {
-        // unique per run, so the message can't be mistaken for one from an earlier run
+    fun test3ChatWithFriend() {
+        // unique per run, so a message can't be mistaken for one from an earlier run
         val runId = System.currentTimeMillis() / 1000
+        val liveText = "E2E live from Charlie $runId"
         val helloText = "E2E hello $runId"
         val offlineText = "E2E offline $runId"
+        val chatId = SignedInUser.friendChatId(FRIEND_NAME)
 
+        // Use case 9: Send Friend Message, steps 1 to 4, which are also step 1 of View Friend
+        // Messages: the user opens the chat with a friend
         // 1. User selects "Friends"
         openFriends()
 
@@ -299,6 +307,30 @@ class FriendSystemTest {
         messageField().assert(hasText("Message"))
         sendButton().assertIsDisplayed()
 
+        // Use case 10: View Friend Messages
+        // 2. System shows the earlier messages, oldest at the top and newest at the bottom,
+        //    each with who sent it
+        waitForText(FRIEND_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
+        waitForText(OWN_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
+        composeRule.onAllNodes(senderName(FRIEND_NAME)).assertCountEquals(1)
+        if (topOf(hasText(FRIEND_MESSAGE)) >= topOf(hasText(OWN_MESSAGE))) {
+            throw AssertionError("\"$FRIEND_MESSAGE\" isn't above \"$OWN_MESSAGE\"")
+        }
+
+        // Use case 11: Receive Friend Message, while the user has the chat open
+        // 1. The friend sends the user a message
+        composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { !chatIsOffline() }
+        E2eHelper.sendAs(FRIEND_GOOGLE_ID, chatId, liveText)
+
+        // 2. System shows the new message right away, below the earlier ones, from that friend
+        waitForText(liveText, MESSAGE_TIMEOUT_MILLIS)
+        if (topOf(hasText(liveText)) <= topOf(hasText(OWN_MESSAGE))) {
+            throw AssertionError("\"$liveText\" isn't below \"$OWN_MESSAGE\"")
+        }
+        composeRule.onAllNodes(senderName(FRIEND_NAME)).assertCountEquals(2)
+        composeRule.onNode(chatTitle(FRIEND_NAME)).assertIsDisplayed()
+
+        // Use case 9: Send Friend Message, from step 5, in the chat that's open
         // 5a. User clicked "Send" without typing a message
         sendButton().assertIsNotEnabled()
         messageField().performTextInput("   ")
@@ -331,33 +363,10 @@ class FriendSystemTest {
         composeRule.onNodeWithText(NOT_SENT_TEXT).performClick()
         waitForSentMessage(offlineText)
         composeRule.onAllNodes(hasText(NOT_SENT_TEXT)).assertCountEquals(0)
-    }
 
-    // Use case 10: View Friend Messages, with the two saved messages in the chat with Charlie Chatter
-    @Test
-    fun test7ViewFriendMessages() {
-        // 1. User opens the chat with a friend
-        openFriends()
-        waitForPersonCard(FRIEND_NAME)
-        composeRule.onNode(personCard(FRIEND_NAME)).performClick()
-
-        // 2. System shows the earlier messages, oldest at the top and newest at the bottom,
-        //    each with who sent it
-        waitForText(FRIEND_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
-        waitForText(OWN_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
-        composeRule.onAllNodes(senderName(FRIEND_NAME)).fetchSemanticsNodes().let { senders ->
-            if (senders.isEmpty()) throw AssertionError("Charlie Chatter's message doesn't show who sent it")
-        }
-        if (topOf(hasText(FRIEND_MESSAGE)) >= topOf(hasText(OWN_MESSAGE))) {
-            throw AssertionError("\"$FRIEND_MESSAGE\" isn't above \"$OWN_MESSAGE\"")
-        }
-    }
-
-    // Use case 12: Remove Friend, with Charlie Chatter
-    @Test
-    fun test8RemoveFriend() {
+        // Use case 12: Remove Friend
         // 1. User opens a friend's options on the Friends screen and selects "Remove friend"
-        openFriends()
+        composeRule.onNodeWithContentDescription("Back").performClick()
         waitForPersonCard(FRIEND_NAME)
         composeRule.onNodeWithContentDescription("More options for $FRIEND_NAME").performClick()
         composeRule.onNodeWithText("Remove friend").performClick()
@@ -372,36 +381,6 @@ class FriendSystemTest {
         }
         search(FRIEND_NAME)
         composeRule.onNode(addButton(FRIEND_NAME)).assertIsDisplayed()
-    }
-
-    /*  Use case 11: Receive Friend Message, a message arriving live while the user has the
-        chat open. Charlie Chatter sends it through the server's chat WebSocket, as Charlie's
-        phone would, since a message saved straight to the database never reaches an open chat
-     */
-    @Test
-    fun test9ReceiveFriendMessage() {
-        // unique per run, so the message can't be mistaken for one from an earlier run
-        val liveText = "E2E live from Charlie ${System.currentTimeMillis() / 1000}"
-        val chatId = SignedInUser.friendChatId(FRIEND_NAME)
-
-        // the user opens the chat with their friend and keeps it open
-        openFriends()
-        waitForPersonCard(FRIEND_NAME)
-        composeRule.onNode(personCard(FRIEND_NAME)).performClick()
-        waitForChat(FRIEND_NAME)
-        waitForText(OWN_MESSAGE, MESSAGE_TIMEOUT_MILLIS)
-        composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { !chatIsOffline() }
-
-        // 1. The friend sends the user a message
-        E2eHelper.sendAs(FRIEND_GOOGLE_ID, chatId, liveText)
-
-        // 2. System shows the new message right away, below the earlier ones, from that friend
-        waitForText(liveText, MESSAGE_TIMEOUT_MILLIS)
-        if (topOf(hasText(liveText)) <= topOf(hasText(OWN_MESSAGE))) {
-            throw AssertionError("\"$liveText\" isn't below \"$OWN_MESSAGE\"")
-        }
-        composeRule.onAllNodes(senderName(FRIEND_NAME)).assertCountEquals(2)
-        composeRule.onNode(chatTitle(FRIEND_NAME)).assertIsDisplayed()
     }
 
     private fun openFriends() {

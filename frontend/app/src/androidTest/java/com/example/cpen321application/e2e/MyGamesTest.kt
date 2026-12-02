@@ -79,9 +79,13 @@ class MyGamesTest {
         val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
     }
 
-    // View Upcoming Games: the user sees the games they organise and the games they joined
+    /*  View Upcoming Games: the user sees the games they organise and the games they joined.
+        Then, from the same Home screen, Leave Game: a player who joined a game withdraws from
+        it before it starts
+     */
     @Test
-    fun viewUpcomingGames_showsOrganizedAndJoinedGames() {
+    fun myGames_viewUpcomingGamesThenLeaveOne() {
+        // View Upcoming Games
         // the user opens the Home screen
         composeRule.openTab("Home")
 
@@ -111,13 +115,10 @@ class MyGamesTest {
         composeRule.onNode(homeCard(ORGANIZED_GAME)).performClick()
         composeRule.waitForText("Organized by you")
         composeRule.onNodeWithText(ORGANIZED_GAME).assertIsDisplayed()
-    }
 
-    // Leave Game: a player who joined a game withdraws from it before it starts
-    @Test
-    fun leaveGame_removesTheGameFromJoinedGames() {
-        // the player opens the game they joined from the Home screen
-        composeRule.openTab("Home")
+        // Leave Game
+        // the player goes back to Home and opens the game they joined
+        composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitForNode(homeCard(LEAVE_GAME))
         composeRule.scrollTo(homeCard(LEAVE_GAME))
         composeRule.onNode(homeCard(LEAVE_GAME)).performClick()
