@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor

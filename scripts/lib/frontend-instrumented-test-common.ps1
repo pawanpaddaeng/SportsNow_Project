@@ -108,6 +108,36 @@ function Wait-ForAppSignIn {
     [void](Read-Host)
 }
 
+# Saves the test data the game E2E tests need (backend/tests/e2e/seedGameDiscovery.ts) for
+# User A, who has just signed in, and returns the Gradle argument with the test organizer's token.
+# Uses $env:E2E_USER_A_EMAIL when set, otherwise asks for User A's email.
+function Seed-E2eTestData {
+    $email = $env:E2E_USER_A_EMAIL
+    if (-not $email) {
+        Warn "User B (Bea Tester) must have signed up before this step, for GameChatTest."
+        $email = Read-Host "Email of User A's Google account (signed in on the emulator)"
+    }
+    if (-not $email) { Die "No email given for User A." }
+
+    Info "Saving the E2E test data for $email ..."
+    Push-Location $Root
+    try {
+        $seed = @(docker compose exec -T backend npx tsx tests/e2e/seedGameDiscovery.ts $email)
+        $seedExit = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+    }
+    # show what was saved, without the token
+    $seed | Where-Object { $_ -notmatch '^E2E_ORGANIZER_TOKEN=' } | ForEach-Object { Write-Host $_ }
+    if ($seedExit -ne 0) { Die "Saving the E2E test data failed." }
+
+    $tokenLine = $seed | Where-Object { $_ -match '^E2E_ORGANIZER_TOKEN=' } | Select-Object -First 1
+    if (-not $tokenLine) { Die "The seed script printed no organizer token." }
+    $token = ($tokenLine -replace '^E2E_ORGANIZER_TOKEN=', '').Trim()
+    return "-Pandroid.testInstrumentationRunnerArguments.organizerToken=$token"
+}
+
 function Run-InstrumentedTests($suite) {
     $subdir = $null
     $label = $null
@@ -142,6 +172,10 @@ function Run-InstrumentedTests($suite) {
     }
 
     Wait-ForAppSignIn
+    $extraGradleArgs = @()
+    if ($suite -eq 'e2e') {
+        $extraGradleArgs += Seed-E2eTestData
+    }
     & $adb shell am force-stop $appId 2>$null | Out-Null
 
     $classes = @()
@@ -153,7 +187,7 @@ function Run-InstrumentedTests($suite) {
     Info "Running frontend ${label} tests (${classArg}) ..."
     Push-Location $FrontendDir
     try {
-        & .\gradlew.bat $script:GradleTask "-Pandroid.testInstrumentationRunnerArguments.class=$classArg"
+        & .\gradlew.bat $script:GradleTask "-Pandroid.testInstrumentationRunnerArguments.class=$classArg" @extraGradleArgs
         if ($LASTEXITCODE -ne 0) { Die "Frontend ${label} tests failed." }
     }
     finally {

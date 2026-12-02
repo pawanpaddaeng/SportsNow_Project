@@ -85,6 +85,29 @@ wait_for_app_sign_in() {
   read -r
 }
 
+# Saves the test data the game E2E tests need (backend/tests/e2e/seedGameDiscovery.ts) for
+# User A, who has just signed in, and adds the test organizer's token to EXTRA_GRADLE_ARGS.
+# Uses E2E_USER_A_EMAIL when set, otherwise asks for User A's email.
+seed_e2e_test_data() {
+  local email="${E2E_USER_A_EMAIL:-}" seed token
+  if [[ -z "$email" ]]; then
+    warn "User B (Bea Tester) must have signed up before this step, for GameChatTest."
+    read -r -p "Email of User A's Google account (signed in on the emulator): " email
+  fi
+  [[ -n "$email" ]] || die "No email given for User A."
+
+  info "Saving the E2E test data for $email ..."
+  if ! seed="$(cd "$ROOT" && docker compose exec -T backend npx tsx tests/e2e/seedGameDiscovery.ts "$email")"; then
+    printf '%s\n' "$seed"
+    die "Saving the E2E test data failed."
+  fi
+  # show what was saved, without the token
+  printf '%s\n' "$seed" | grep -v '^E2E_ORGANIZER_TOKEN=' || true
+  token="$(printf '%s\n' "$seed" | sed -n 's/^E2E_ORGANIZER_TOKEN=//p' | tr -d '\r')"
+  [[ -n "$token" ]] || die "The seed script printed no organizer token."
+  EXTRA_GRADLE_ARGS+=("-Pandroid.testInstrumentationRunnerArguments.organizerToken=$token")
+}
+
 run_instrumented_tests() {
   local suite="$1"
   local subdir label
@@ -103,6 +126,7 @@ run_instrumented_tests() {
   fi
 
   local app_id classes=() class_arg
+  EXTRA_GRADLE_ARGS=()
   app_id="$(application_id)"
   [[ -n "$app_id" ]] || die "Could not resolve applicationId from $APP_BUILD."
 
@@ -112,6 +136,9 @@ run_instrumented_tests() {
   command -v adb >/dev/null 2>&1 || die "adb not found."
 
   wait_for_app_sign_in
+  if [[ "$suite" == e2e ]]; then
+    seed_e2e_test_data
+  fi
   adb shell am force-stop "$app_id" >/dev/null 2>&1 || true
 
   for file in "${TEST_FILES[@]}"; do
@@ -123,7 +150,8 @@ run_instrumented_tests() {
   (
     cd "$FRONTEND_DIR"
     ./gradlew "$GRADLE_TASK" \
-      -Pandroid.testInstrumentationRunnerArguments.class="$class_arg"
+      -Pandroid.testInstrumentationRunnerArguments.class="$class_arg" \
+      ${EXTRA_GRADLE_ARGS[@]+"${EXTRA_GRADLE_ARGS[@]}"}
   )
   info "Frontend ${label} tests finished."
 }

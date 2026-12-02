@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import android.Manifest
 import android.net.ConnectivityManager

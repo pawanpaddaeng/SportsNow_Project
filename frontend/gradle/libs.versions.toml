@@ -38,7 +38,7 @@ places = "4.1.0"
 # Test
 junit = "4.13.2"
 junitVersion = "1.2.1"
-espressoCore = "3.6.1"
+espressoCore = "3.7.0"
 uiautomator = "2.3.0"
 
 [libraries]

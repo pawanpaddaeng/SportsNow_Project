@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import android.net.ConnectivityManager
 import androidx.compose.ui.semantics.SemanticsProperties

@@ -7,8 +7,11 @@ import android.location.LocationManager
 import android.location.provider.ProviderProperties
 import android.os.Build
 import android.os.SystemClock
+import androidx.core.location.LocationManagerCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 
 // latitude and longitude of a fake phone location, in degrees
 data class TestPoint(val latitude: Double, val longitude: Double)
@@ -41,6 +44,9 @@ class TestLocation(private val device: UiDevice) {
         add(LocationManager.GPS_PROVIDER)
     }
 
+    // whether start() has added the test providers
+    private var providersAdded = false
+
     fun start() {
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -51,6 +57,7 @@ class TestLocation(private val device: UiDevice) {
             addTestProvider(provider)
             manager.setTestProviderEnabled(provider, true)
         }
+        providersAdded = true
     }
 
     // the phone is now at point. The fix is new, so the app uses it right away
@@ -67,9 +74,40 @@ class TestLocation(private val device: UiDevice) {
         }
     }
 
+    /*  the phone has no location fix yet. Turning location off clears every provider's last
+        known location, and the test providers report nothing until moveTo is called
+     */
+    fun clearLastLocation() {
+        setLocationEnabled(false)
+        setLocationEnabled(true)
+    }
+
     // turns location on or off in the phone's settings, like the quick settings toggle
     fun setLocationEnabled(enabled: Boolean) {
         device.executeShellCommand("cmd location set-location-enabled $enabled")
+        if (enabled) waitForProviders() else closeLocationOffWarning()
+    }
+
+    /*  waits until location is on again and the test providers are enabled, since a location
+        set with moveTo before then is dropped. Before start() adds them, only waits for location
+     */
+    private fun waitForProviders() {
+        val deadline = SystemClock.uptimeMillis() + PROVIDER_WAIT_MILLIS
+        while (SystemClock.uptimeMillis() < deadline) {
+            val enabled = manager.getProviders(true)
+            if (LocationManagerCompat.isLocationEnabled(manager) &&(!providersAdded || enabled.containsAll(providers))) return
+            SystemClock.sleep(POLL_MILLIS)
+        }
+    }
+
+    /*  on phones with Google Play services, turning location off can open its "location is off"
+        warning over the app, which hides the app's screen from the test. Closes it if it opens
+     */
+    private fun closeLocationOffWarning() {
+        if (device.wait(Until.hasObject(By.pkg(PLAY_SERVICES_PACKAGE)), WARNING_WAIT_MILLIS) == true) {
+            device.pressBack()
+            device.wait(Until.gone(By.pkg(PLAY_SERVICES_PACKAGE)), WARNING_WAIT_MILLIS)
+        }
     }
 
     // puts the real providers back and turns location back on
@@ -92,5 +130,12 @@ class TestLocation(private val device: UiDevice) {
                 Criteria.POWER_LOW, Criteria.ACCURACY_FINE
             )
         }
+    }
+
+    private companion object {
+        const val PLAY_SERVICES_PACKAGE = "com.google.android.gms"
+        const val WARNING_WAIT_MILLIS = 3_000L
+        const val PROVIDER_WAIT_MILLIS = 5_000L
+        const val POLL_MILLIS = 100L
     }
 }

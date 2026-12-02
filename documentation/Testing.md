@@ -876,16 +876,16 @@ The front-end E2E tests don't run in GitHub Actions, since they need an emulator
 
 ### 4.1. Location in Git of Front-end Test Suite:
 
-`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` holds the tests `scripts/run-frontend-e2e-tests` runs. The game tests, which need test data saved first, are in `frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/` and are run by hand, see [Running the seeded game tests](#running-the-seeded-game-tests).
+`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` holds the tests `scripts/run-frontend-e2e-tests` runs. Before the tests, the script saves the test data the game tests need, see [Saving the game tests' test data](#saving-the-game-tests-test-data).
 
 | **Feature** | **Test file** |
 | ----------- | ------------- |
 | Friend System | [`FriendSystemTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/FriendSystemTest.kt) |
-| Game Discovery | [`DiscoverGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/DiscoverGameTest.kt), [`JoinGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/JoinGameTest.kt), [`MyGamesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/MyGamesTest.kt) |
-| Game Planning | [`CreateGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/CreateGameTest.kt), [`GamePlanningTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/GamePlanningTest.kt) |
-| Chat (game chat) | [`GameChatTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2eseeded/GameChatTest.kt) |
+| Game Discovery | [`DiscoverGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/DiscoverGameTest.kt), [`JoinGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/JoinGameTest.kt), [`MyGamesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/MyGamesTest.kt) |
+| Game Planning | [`CreateGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CreateGameTest.kt), [`GamePlanningTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GamePlanningTest.kt) |
+| Chat (game chat) | [`GameChatTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GameChatTest.kt) |
 
-The game discovery and game chat tests share helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/): `TestLocation.kt` sets the phone's location, `TestOrganizer.kt` acts as the test games' organizer through the back end, `UserB.kt` waits for User B's steps, and `ComposeWaits.kt` waits for the screen. Their test data comes from [`backend/tests/e2e/seedGameDiscovery.ts`](../backend/tests/e2e/seedGameDiscovery.ts), see [Test data for the game discovery and game chat tests](#test-data-for-the-game-discovery-and-game-chat-tests). The game planning tests also use `ComposeWaits.kt`, and `ToastWaits.kt` checks the app's toasts. The same seed script saves their test data, see [Test data for the game planning tests](#test-data-for-the-game-planning-tests). The helpers are kept out of the `e2e/` folder because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class. For the same reason the game tests are in `e2eseeded/`: they need the seed and the organizer's token, which the script doesn't provide, so with them out of `e2e/` every test the script runs can pass.
+The game discovery and game chat tests share helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/): `TestLocation.kt` sets the phone's location, `TestOrganizer.kt` acts as the test games' organizer through the back end, `UserB.kt` waits for User B's steps, and `ComposeWaits.kt` waits for the screen. Their test data comes from [`backend/tests/e2e/seedGameDiscovery.ts`](../backend/tests/e2e/seedGameDiscovery.ts), see [Test data for the game discovery and game chat tests](#test-data-for-the-game-discovery-and-game-chat-tests). The game planning tests also use `ComposeWaits.kt`, and `ToastWaits.kt` checks the app's toasts. The same seed script saves their test data, see [Test data for the game planning tests](#test-data-for-the-game-planning-tests). The helpers are kept out of the `e2e/` folder because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class.
 
 ### 4.2. Tests
 
@@ -1002,40 +1002,37 @@ When a test needs User B, it pauses until the manual tester has done the step on
 
 A test fails if Enter isn't pressed within 10 minutes of a step being shown, or if User B's change doesn't show on User A's screen within 30 seconds of pressing Enter.
 
-#### Running the seeded game tests
+#### Saving the game tests' test data
 
-The game tests (`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest`, `GameChatTest`, `CreateGameTest` and `GamePlanningTest`) need test data saved in the database before they run, and `JoinGameTest` and `GameChatTest` also need the test organizer's token. `scripts/run-frontend-e2e-tests` does neither, so these tests are kept in the `e2eseeded/` folder, which the script doesn't run, and are run by hand:
+The game tests (`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest`, `GameChatTest`, `CreateGameTest` and `GamePlanningTest`) need test data saved in the database before they run, and `JoinGameTest` and `GameChatTest` also need the test organizer's token. `scripts/run-frontend-e2e-tests` does both on every run, after User A has signed in and Enter is pressed:
 
-1. Start the back end (`.\scripts\run-backend.ps1` or `./scripts/run-backend.sh`), and sign in to the app on User A's emulator. User B ("Bea Tester") must have signed up before step 3, see [Setting up User B's emulator](#setting-up-user-bs-emulator).
-2. Set `ANDROID_SERIAL` to User A's emulator, see [Running the tests on User A's device only](#running-the-tests-on-user-as-device-only), and start the User B helper for `GameChatTest`, see [Doing User B's steps](#doing-user-bs-steps).
-3. Save the test data and keep the organizer's token, from the root folder, with the email of User A's Google account. Do this before every run, since `JoinGameTest` and `GamePlanningTest` change their games:
+1. It asks for the email of User A's Google account, the one signed in on the emulator. To skip the question, set it before running the script, with `$env:E2E_USER_A_EMAIL = "<User A's email>"` (PowerShell) or `export E2E_USER_A_EMAIL="<User A's email>"` (Bash). User B ("Bea Tester") must have signed up before this step, so the seed can add them to "E2E Chat", see [Setting up User B's emulator](#setting-up-user-bs-emulator).
+2. It runs `backend/tests/e2e/seedGameDiscovery.ts` in the backend container for that email and shows what it saved. If the seed fails, for example because no user has that email, the script stops and shows the seed's error.
+3. It passes the organizer's token the seed printed to the tests as the `organizerToken` instrumentation argument.
 
-   PowerShell:
-   ```powershell
-   $seed = docker compose exec -T backend npx tsx tests/e2e/seedGameDiscovery.ts "<User A's email>"
-   $token = (($seed | Select-String '^E2E_ORGANIZER_TOKEN=') -replace '^E2E_ORGANIZER_TOKEN=', '').Trim()
-   ```
-   Bash:
-   ```bash
-   seed="$(docker compose exec -T backend npx tsx tests/e2e/seedGameDiscovery.ts "<User A's email>")"
-   token="$(printf '%s\n' "$seed" | sed -n 's/^E2E_ORGANIZER_TOKEN=//p' | tr -d '\r')"
-   ```
-   If the token is empty, the seed failed, and the seed's output says why.
-4. Run the tests from the `frontend` folder:
+The seed runs again on every run, so each run starts from the same games, even though `JoinGameTest` and `GamePlanningTest` change theirs.
 
-   PowerShell:
-   ```powershell
-   .\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.package=com.example.cpen321application.e2eseeded" "-Pandroid.testInstrumentationRunnerArguments.organizerToken=$token"
-   ```
-   Bash:
-   ```bash
-   ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=com.example.cpen321application.e2eseeded "-Pandroid.testInstrumentationRunnerArguments.organizerToken=$token"
-   ```
-   To run one test class, replace the `package=...` argument with `class=com.example.cpen321application.e2eseeded.DiscoverGameTest`, for example.
+To run one test class by hand, with the back end up and User A signed in, save the test data and run the class from the `frontend` folder:
+
+PowerShell:
+```powershell
+$seed = docker compose exec -T backend npx tsx tests/e2e/seedGameDiscovery.ts "<User A's email>"
+$token = (($seed | Select-String '^E2E_ORGANIZER_TOKEN=') -replace '^E2E_ORGANIZER_TOKEN=', '').Trim()
+cd frontend
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.DiscoverGameTest" "-Pandroid.testInstrumentationRunnerArguments.organizerToken=$token"
+```
+Bash:
+```bash
+seed="$(docker compose exec -T backend npx tsx tests/e2e/seedGameDiscovery.ts "<User A's email>")"
+token="$(printf '%s\n' "$seed" | sed -n 's/^E2E_ORGANIZER_TOKEN=//p' | tr -d '\r')"
+cd frontend
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.DiscoverGameTest "-Pandroid.testInstrumentationRunnerArguments.organizerToken=$token"
+```
+If the token is empty, the seed failed, and the seed's output says why.
 
 #### Test data for the game discovery and game chat tests
 
-`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest` and `GameChatTest` need games that User A didn't organize, since Discover never shows a user their own games. Step 3 of [Running the seeded game tests](#running-the-seeded-game-tests) saves them:
+`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest` and `GameChatTest` need games that User A didn't organize, since Discover never shows a user their own games. `scripts/run-frontend-e2e-tests` saves them, see [Saving the game tests' test data](#saving-the-game-tests-test-data):
 
 1. It runs `backend/tests/e2e/seedGameDiscovery.ts` inside the backend container, for the user with User A's email.
 2. The seed script first removes what an earlier run saved, so every run starts from the same games. It then saves a test organizer, "Olive Organizer", and these games:
@@ -1051,7 +1048,7 @@ The game tests (`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest`, `GameChatTest
    | "E2E Organized" | tennis | organized by User A | `MyGamesTest` (View Upcoming Games) |
 
    There are no volleyball games near the Discover spot. The Discover spot (45° N, 135° W) and the games spot (46° N, 135° W) are in the Pacific Ocean, about 111 km apart, so no real game is within Discover's 50 km of either, and the games near one don't show at the other. User B is added to "E2E Chat" only if the account "Bea Tester" exists (see [Doing User B's steps](#doing-user-bs-steps)); otherwise the script says so and only Receive Message fails.
-3. The seed script prints a token that signs in as the test organizer. Step 4 passes it to the tests as the `organizerToken` instrumentation argument, and `TestOrganizer` uses it to cancel or start a game while User A has its join request form open (Join Game 4a and 4b), and to read the game chat.
+3. The seed script prints a token that signs in as the test organizer. `scripts/run-frontend-e2e-tests` passes it to the tests as the `organizerToken` instrumentation argument, and `TestOrganizer` uses it to cancel or start a game while User A has its join request form open (Join Game 4a and 4b), and to read the game chat.
 
 Every game starts on a different day, 1 to 10 days after the seed runs, so the lists are always in the same order. The tests also need:
 
@@ -1072,7 +1069,7 @@ Every game starts on a different day, 1 to 10 days after the seed runs, so the l
 | "E2E Reject", with a pending join request from "Blake Asker": Beginner, plays rarely, "First time playing, hope that is okay." | `GamePlanningTest.rejectJoinRequest_declinesTheRequest` |
 | "E2E Remove", with "Riley Player" in it | `GamePlanningTest.removePlayer_removesThePlayer` |
 
-Every game is organized by User A, has room for 10 players and starts 11 to 16 days after the seed runs, after "E2E Organized". The friendships and join requests are saved by the back end's own functions (`sendFriendRequest`, `decideFriendRequest` and `createJoinRequest`), as the app saves them. The test users' Google ids start with `e2e-test-`, which no real account has. `CreateGameTest` only uses "E2E Organized", to know Home has loaded. The tests change these games, so run the seed again before each run, see [Running the seeded game tests](#running-the-seeded-game-tests).
+Every game is organized by User A, has room for 10 players and starts 11 to 16 days after the seed runs, after "E2E Organized". The friendships and join requests are saved by the back end's own functions (`sendFriendRequest`, `decideFriendRequest` and `createJoinRequest`), as the app saves them. The test users' Google ids start with `e2e-test-`, which no real account has. `CreateGameTest` only uses "E2E Organized", to know Home has loaded. The tests change these games, and `scripts/run-frontend-e2e-tests` saves them again on every run, see [Saving the game tests' test data](#saving-the-game-tests-test-data).
 
 The game planning tests also need:
 
@@ -1294,7 +1291,7 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
 
 - **Use Case: Discover Game (Use Case 24, formal Use Case 4, tests in `DiscoverGameTest`)**
 
-  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 4). Each of the three tests starts on the main screen.
+  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 4). Each of the four tests starts on the main screen.
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the tests, on the main screen.
@@ -1313,13 +1310,23 @@ The game discovery and game chat tests (`DiscoverGameTest`, `JoinGameTest`, `MyG
     | 5a. No nearby games are found for the selected sport. | Click the "Volleyball" chip. |
     | 5a1. System displays a message saying no games were found of the selected sport. | Wait until "No volleyball games nearby. Try another sport." is on the screen.<br>Check that none of the three games is on the screen. |
 
-  - **Expected Behaviors, 2a (`discoverGame_locationOff_showsErrorAndTryAgain`):**
+  - **Expected Behaviors, 2a with location turned off (`discoverGame_locationOff_showsErrorAndTryAgain`):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
     | 1. Player selects the compass in the navigation bar. | Turn the phone's location off.<br>Click the "Discover" tab in the bottom bar. |
     | 2a. System cannot get the Player's location (e.g. location is turned off or location access is denied). | (Location is off.) |
-    | 2a1. System displays an error message and lets the Player try again or choose a place on the map. | Wait until "Location is turned off. Turn it on in your phone's settings, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen.<br>Check that none of the three games is on the screen.<br>Turn the phone's location back on and set it to the Discover spot.<br>Click the button "Try again".<br>Wait until "3 games nearby" is on the screen.<br>Check that neither location error message is on the screen.<br>Check that the card "1. E2E Basketball Near" showing "200 m" is on the screen. |
+    | 2a1. System displays, with a "Try again" button, "Location is turned off. Turn it on in your phone's settings, then try again." if location is off. The Player can try again or choose a place on the map. | Wait until "Location is turned off. Turn it on in your phone's settings, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen.<br>Check that none of the three games is on the screen.<br>Turn the phone's location back on and set it to the Discover spot.<br>Click the button "Try again".<br>Wait until "3 games nearby" is on the screen.<br>Check that neither location error message is on the screen.<br>Check that the card "1. E2E Basketball Near" showing "200 m" is on the screen. |
+
+  - **Expected Behaviors, 2a with no location fix yet (`discoverGame_noLocationFix_showsErrorAndTryAgain`):**
+
+    | **Scenario Steps** | **Test Case Steps** |
+    | ------------------ | ------------------- |
+    | 1. Player selects the compass in the navigation bar. | Turn the phone's location off and back on, which clears every provider's last known location, and don't set a new one.<br>Click the "Discover" tab in the bottom bar. |
+    | 2a. System cannot get the Player's location (the phone has no location fix yet). | (Location is on, but no provider reports a location, so the app's 10 second wait for a fix runs out.) |
+    | 2a1. System displays, with a "Try again" button, "Couldn't find where you are yet. Wait a moment, then try again." if the phone has no location fix yet. The Player can try again or choose a place on the map. | Wait up to 25 seconds until "Couldn't find where you are yet. Wait a moment, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen.<br>Check that "Location is turned off. Turn it on in your phone's settings, then try again." is not on the screen.<br>Check that none of the three games is on the screen.<br>Set the phone's location to the Discover spot.<br>Click the button "Try again".<br>Wait until "3 games nearby" is on the screen.<br>Check that neither location error message is on the screen.<br>Check that the card "1. E2E Basketball Near" showing "200 m" is on the screen. |
+
+  - **2a, Location access is denied: not tested.** The app shows "SportsNow needs your location to find games near you. Allow location access, then try again." only when the Player taps "Don't allow" on Android's permission dialog, which Discover opens when the app doesn't have location permission. The test can't take the permission away to reach this state: Android kills the app's process when a location permission is revoked, and an instrumented test runs in that same process, so the test run would crash. The other 2a tests check the same "Try again" and "Choose a location" handling, and the message is set in `DiscoverRoute.kt` when the permission request is turned down.
 
   - **Expected Behaviors, 3a (`discoverGame_noGamesNearby_showsMessage`):**
 

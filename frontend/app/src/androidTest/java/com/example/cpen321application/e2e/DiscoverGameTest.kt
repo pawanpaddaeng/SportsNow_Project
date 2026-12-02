@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -126,6 +126,30 @@ class DiscoverGameTest {
         assertGameCard(1, NEAR_GAME, "200 m")
     }
 
+    // failure scenario 2a: the phone has no location fix yet
+    @Test
+    fun discoverGame_noLocationFix_showsErrorAndTryAgain() {
+        // 2a. System cannot get the Player's location (the phone has no location fix yet)
+        location.clearLastLocation()
+        composeRule.openTab("Discover")
+
+        // 2a1. System displays an error message and lets the Player try again or choose a
+        //      place on the map. The app waits up to 10 seconds for a fix before showing it
+        composeRule.waitForText(NO_FIX_MESSAGE, NO_FIX_WAIT_MILLIS)
+        composeRule.onNode(hasText("Try again") and hasClickAction()).assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a location").assertIsDisplayed()
+        composeRule.onNodeWithText("Change").assertIsDisplayed()
+        composeRule.onNode(hasText(LOCATION_OFF_MESSAGE)).assertDoesNotExist()
+        listOf(NEAR_GAME, FAR_GAME, SOCCER_GAME).forEach(::assertNoGame)
+
+        // the phone gets a fix and the Player tries again
+        location.moveTo(DISCOVER_SPOT)
+        composeRule.onNode(hasText("Try again") and hasClickAction()).performClick()
+        composeRule.waitForText("3 games nearby")
+        assertNoLocationError()
+        assertGameCard(1, NEAR_GAME, "200 m")
+    }
+
     // failure scenario 3a: no games are found nearby
     @Test
     fun discoverGame_noGamesNearby_showsMessage() {
@@ -164,5 +188,8 @@ class DiscoverGameTest {
     private companion object {
         const val LOCATION_OFF_MESSAGE = "Location is turned off. Turn it on in your phone's settings, then try again."
         const val NO_FIX_MESSAGE = "Couldn't find where you are yet. Wait a moment, then try again."
+
+        // the app waits 10 seconds for a new fix (DeviceLocation.kt), plus time to show the message
+        const val NO_FIX_WAIT_MILLIS = 25_000L
     }
 }
