@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.LOAD_TIMEOUT_MILLIS
+import com.example.cpen321application.testutil.TestDataCleanup
 import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.TestOrganizer
 import com.example.cpen321application.testutil.gameSql
@@ -26,6 +27,7 @@ import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
 import org.junit.Assert.assertTrue
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,8 +68,9 @@ INSERT INTO chat_messages (chat_id, sender_id, text)
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above and make the test
         organizer's token, which TestOrganizer uses to read the chat and send a live message.
-      - Each test saves the game and its chat (SEED_SQL) before the app starts and removes them
-        (CLEANUP_SQL) after the test, with TestDataRule.
+      - Each test removes what an earlier test left (CLEANUP_SQL) and saves the game and its chat
+        (SEED_SQL) before the app starts, with TestDataRule, and TestDataCleanup removes them
+        after the last test.
  */
 @RunWith(AndroidJUnit4::class)
 class GameChatTest {
@@ -78,6 +81,13 @@ class GameChatTest {
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    companion object {
+        // removes the test data once, after the last test
+        @ClassRule
+        @JvmField
+        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
+    }
 
     // Send Message: a player sends a message to the game's other players
     @Test

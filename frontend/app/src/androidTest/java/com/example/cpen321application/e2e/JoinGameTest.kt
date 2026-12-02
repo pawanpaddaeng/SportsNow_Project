@@ -20,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.GAMES_SPOT
+import com.example.cpen321application.testutil.TestDataCleanup
 import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.TestLocation
 import com.example.cpen321application.testutil.TestOrganizer
@@ -31,6 +32,7 @@ import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
 import org.junit.After
 import org.junit.Before
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,9 +69,10 @@ private val SEED_SQL = userSql("organizer", TestOrganizer.GOOGLE_ID, "Olive", "O
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above and make the test
         organizer's token, which TestOrganizer uses to cancel or start a game while User A has the
         join request form open (4a and 4b).
-      - Each test saves its games (SEED_SQL) before the app starts and removes them
-        (CLEANUP_SQL) after the test, with TestDataRule, sets the phone's location with TestLocation and opens its game from Discover, so the
-        Player is viewing the details of a game they have not joined (the precondition).
+      - Each test removes what an earlier test left (CLEANUP_SQL) and saves its games (SEED_SQL)
+        before the app starts, with TestDataRule, sets the phone's location with TestLocation
+        and opens its game from Discover, so the Player is viewing the details of a game they
+        have not joined (the precondition). TestDataCleanup removes the games after the last test.
  */
 @RunWith(AndroidJUnit4::class)
 class JoinGameTest {
@@ -80,6 +83,13 @@ class JoinGameTest {
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    companion object {
+        // removes the test data once, after the last test
+        @ClassRule
+        @JvmField
+        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
+    }
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     private val location = TestLocation(device)

@@ -28,10 +28,12 @@ import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.SignedInUser
+import com.example.cpen321application.testutil.TestDataCleanup
 import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.ui.screens.friends.FRIEND_REQUEST_CARD_TAG
 import com.example.cpen321application.ui.screens.friends.PERSON_CARD_TAG
 import org.junit.After
+import org.junit.ClassRule
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
@@ -110,7 +112,8 @@ INSERT INTO chat_messages (chat_id, sender_id, text) VALUES
         token test9 sends a live message with.
 
     Every test starts from the same saved users (SEED_SQL), saved straight to the database
-    before it and removed after it (CLEANUP_SQL), so the tests don't depend on each other or
+    before it, after removing what an earlier test left (CLEANUP_SQL), and removed once after
+    the last test (TestDataCleanup), so the tests don't depend on each other or
     on an earlier run. No manual tester is needed: the other users are the saved test users,
     and the one that has to act live, Charlie Chatter in test9, is driven by the test through
     the server's chat WebSocket, as Charlie's own phone would
@@ -119,12 +122,19 @@ INSERT INTO chat_messages (chat_id, sender_id, text) VALUES
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class FriendSystemTest {
 
-    // saves the test's users before the app starts, and removes them after the test
+    // saves the test's users before the app starts
     @get:Rule(order = 0)
     val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    companion object {
+        // removes the test users once, after the last test
+        @ClassRule
+        @JvmField
+        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
+    }
 
     // runs shell commands on the emulator, outside the app
     private val device: UiDevice = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())

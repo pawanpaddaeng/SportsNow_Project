@@ -23,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.LOAD_TIMEOUT_MILLIS
+import com.example.cpen321application.testutil.TestDataCleanup
 import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.expectToast
 import com.example.cpen321application.testutil.gameSql
@@ -31,6 +32,7 @@ import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.waitAndScrollTo
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,9 +106,9 @@ INSERT INTO game_players (game_id, user_id) VALUES (@remove, @riley);
     Before the tests:
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
-      - Each test saves the games and users above (SEED_SQL) before the app starts and removes
-        them (CLEANUP_SQL) after the test, with TestDataRule, so a test that changes its game
-        doesn't affect the next one.
+      - Each test removes what an earlier test left (CLEANUP_SQL) and saves the games and users
+        above (SEED_SQL) before the app starts, with TestDataRule, so a test that changes its
+        game doesn't affect the next one. TestDataCleanup removes them after the last test.
  */
 @RunWith(AndroidJUnit4::class)
 class GamePlanningTest {
@@ -117,6 +119,13 @@ class GamePlanningTest {
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    companion object {
+        // removes the test data once, after the last test
+        @ClassRule
+        @JvmField
+        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
+    }
 
     // Edit Game: the organiser changes the details of a game they created
     @Test

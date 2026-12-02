@@ -35,8 +35,8 @@ private const val SQL_FAILED = "failed"
 // how long the helper may take to answer a request
 private const val HELPER_TIMEOUT_MILLIS = 60_000L
 
-// how often the test checks again for the helper's answer
-private const val RECHECK_MILLIS = 1_000L
+// how often the test checks again for the helper's answer, which usually comes within a second or two
+private const val RECHECK_MILLIS = 200L
 
 // how long the server may take to answer a message sent with sendAs
 private const val SEND_TIMEOUT_MILLIS = 30_000L
@@ -166,17 +166,24 @@ object E2eHelper {
     }
 }
 
-/*  saves a test's data before the test and removes it after, as a JUnit rule. Give it
-    @get:Rule(order = 0) and the compose rule order = 1, so the data is saved before the app
-    starts: screens such as Home load once when the app starts, and wouldn't show data saved
-    later in @Before. Nothing is saved or removed if the app doesn't use the local backend
+/*  saves a test's data before the test, as a JUnit rule, after first removing whatever an
+    earlier test or run left. Give it @get:Rule(order = 0) and the compose rule order = 1, so
+    the data is saved before the app starts: screens such as Home load once when the app
+    starts, and wouldn't show data saved later in @Before. The data isn't removed after each
+    test, since the next test removes it anyway: TestDataCleanup removes it once at the end
  */
 class TestDataRule(private val seedSql: String, private val cleanupSql: String) : ExternalResource() {
     override fun before() {
         E2eHelper.requireLocalBackend()
         E2eHelper.runSql(cleanupSql + seedSql)
     }
+}
 
+/*  removes a test class's data once, after its last test, as a JUnit class rule:
+    @ClassRule @JvmField in the class's companion object. Nothing is removed if the app doesn't
+    use the local backend, since nothing was saved
+ */
+class TestDataCleanup(private val cleanupSql: String) : ExternalResource() {
     override fun after() {
         if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(cleanupSql)
     }

@@ -14,6 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.DISCOVER_SPOT
 import com.example.cpen321application.testutil.NO_GAMES_SPOT
+import com.example.cpen321application.testutil.TestDataCleanup
 import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.TestLocation
 import com.example.cpen321application.testutil.gameSql
@@ -24,6 +25,7 @@ import com.example.cpen321application.testutil.waitForText
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,9 +58,9 @@ private val SEED_SQL = userSql("organizer", "e2e-test-organizer", "Olive", "Orga
     Before the tests:
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
-      - Each test saves its games (SEED_SQL) before the app starts and removes them
-        (CLEANUP_SQL) after the test, with TestDataRule, and sets the phone's location with
-        TestLocation.
+      - Each test removes what an earlier test left (CLEANUP_SQL) and saves its games (SEED_SQL)
+        before the app starts, with TestDataRule, and sets the phone's location with
+        TestLocation. TestDataCleanup removes the games after the last test.
  */
 @RunWith(AndroidJUnit4::class)
 class DiscoverGameTest {
@@ -178,8 +180,13 @@ class DiscoverGameTest {
         composeRule.onNode(hasText(NO_FIX_MESSAGE)).assertDoesNotExist()
     }
 
-    private companion object {
-        const val LOCATION_OFF_MESSAGE = "Location is turned off. Turn it on in your phone's settings, then try again."
-        const val NO_FIX_MESSAGE = "Couldn't find where you are yet. Wait a moment, then try again."
+    companion object {
+        private const val LOCATION_OFF_MESSAGE = "Location is turned off. Turn it on in your phone's settings, then try again."
+        private const val NO_FIX_MESSAGE = "Couldn't find where you are yet. Wait a moment, then try again."
+
+        // removes the test data once, after the last test
+        @ClassRule
+        @JvmField
+        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
     }
 }

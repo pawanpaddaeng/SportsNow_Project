@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.GAMES_SPOT
+import com.example.cpen321application.testutil.TestDataCleanup
 import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.expectToast
 import com.example.cpen321application.testutil.gameSql
@@ -34,6 +35,7 @@ import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
 import org.junit.After
 import org.junit.Before
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,9 +81,10 @@ private val DATE_INPUT_FORMAT = DateTimeFormatter.ofPattern("MMddyyyy")
     Before the tests:
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
-      - Each test saves "E2E Organized" (SEED_SQL) before the app starts and removes it
-        (CLEANUP_SQL) after the test, with TestDataRule. Each game a test makes gets a new title
-        starting with "E2E ", which CLEANUP_SQL also removes.
+      - Each test removes what an earlier test left (CLEANUP_SQL) and saves "E2E Organized"
+        (SEED_SQL) before the app starts, with TestDataRule, and TestDataCleanup removes it after
+        the last test. Each game a test makes gets a new title starting with "E2E ", which
+        CLEANUP_SQL also removes.
       - The emulator is a Google Play or Google APIs image, which can look up addresses, with
         its language set to English (United States).
       - Each test gives the app location permission, which the map asks for when it opens.
@@ -95,6 +98,13 @@ class CreateGameTest {
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    companion object {
+        // removes the test data once, after the last test
+        @ClassRule
+        @JvmField
+        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
+    }
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
