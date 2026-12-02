@@ -1,6 +1,5 @@
 package com.example.cpen321application.testutil
 
-import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.BuildConfig
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -13,16 +12,20 @@ private const val CALL_TIMEOUT_MILLIS = 10_000
 // how far in the past a game is moved to start, the server allows up to a minute for clock differences
 private const val STARTED_SECONDS_AGO = 30L
 
-/*  the test organizer saved by backend/tests/e2e/seedGameDiscovery.ts, which owns the test
-    games. The E2E tests act as them through the server's interface, e.g. to cancel a game
-    while User A is asking to join it, or to read the game chat. The seed script prints their
-    token, which is passed to the tests as the organizerToken instrumentation argument (see
-    Testing.md section 4.2).
+/*  the test organizer, "Olive Organizer", whom the game tests save (Google id GOOGLE_ID) as the
+    owner of the games User A finds and joins. The tests act as them through the server's
+    interface, e.g. to cancel a game while User A is asking to join it, or to send and read the
+    game chat, with a token scripts/run-e2e-user-b makes for them (see E2eHelper.token)
  */
 object TestOrganizer {
-    private val token: String
-        get() = InstrumentationRegistry.getArguments().getString("organizerToken")
-            ?: error("No organizerToken argument, pass the seed script's token, see Testing.md section 4.2")
+    const val GOOGLE_ID = "e2e-test-organizer"
+
+    private val token: String get() = E2eHelper.token(GOOGLE_ID)
+
+    // sends text to the chat of the organizer's game called title, live, as the organizer's phone would
+    fun sendChatMessage(title: String, text: String) {
+        E2eHelper.sendAs(GOOGLE_ID, chatId(title), text)
+    }
 
     // cancels the organizer's game called title
     fun cancelGame(title: String) {

@@ -2,8 +2,6 @@ package com.example.cpen321application.e2e
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
-import android.util.Log
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -27,17 +25,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import com.example.cpen321application.BuildConfig
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.SignedInUser
 import com.example.cpen321application.ui.screens.friends.FRIEND_REQUEST_CARD_TAG
 import com.example.cpen321application.ui.screens.friends.PERSON_CARD_TAG
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
 import org.junit.FixMethodOrder
@@ -45,9 +37,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 // the users the tests save before each test, see SEED_SQL. Their names must match it
 private const val SEARCHED_NAME = "Sasha Seeker"
@@ -63,21 +52,11 @@ private const val OWN_MESSAGE = "E2E hi back"
 // Charlie Chatter's Google id in SEED_SQL, which test9 sends a live message as
 private const val FRIEND_GOOGLE_ID = "e2e-friend-charlie"
 
-// the port of the backend's chat WebSocket when the app talks to it directly, without Caddy, as ChatConnection does
-private const val CHAT_SOCKET_PORT = 8080
-private const val CLOSE_NORMAL = 1000
-
 // a name no user has
 private const val UNKNOWN_NAME = "Zqxv Wjkplm"
 
 // how long to wait for the server's answer to a search or a button
 private const val SEARCH_TIMEOUT_MILLIS = 10_000L
-
-// how long scripts/run-e2e-user-b may take to answer a request
-private const val SQL_TIMEOUT_MILLIS = 60_000L
-
-// how often the test checks again while waiting
-private const val RECHECK_MILLIS = 1_000L
 
 // how long a sent message may take to arrive
 private const val MESSAGE_TIMEOUT_MILLIS = 30_000L
@@ -87,25 +66,6 @@ private const val RECONNECT_TIMEOUT_MILLIS = 60_000L
 
 // what a message that couldn't be sent shows under it
 private const val NOT_SENT_TEXT = "Not sent, check your connection. Tap to try again."
-
-/*  how the test asks scripts/run-e2e-user-b, running in a second terminal, for help:
-      - "RUN SQL: files/<name>": the test saves the SQL in the app's files first. The helper
-        reads the file with run-as, runs it in the MySQL container, and writes SQL_DONE.
-      - "TOKEN FOR: <Google id>": the helper makes a sign-in token for that test user in the
-        backend container and writes the token.
-    The helper writes its answer, or SQL_FAILED, to SQL_RESULT_FILE, which the test reads with
-    a shell command
- */
-private const val LOG_TAG = "FriendSystemTest"
-private const val SQL_FILE_NAME = "e2e-friend-test.sql"
-private const val SQL_RESULT_FILE = "/data/local/tmp/e2e-sql-result"
-private const val SQL_DONE = "done"
-private const val SQL_FAILED = "failed"
-
-// what a test fails with when scripts/run-e2e-user-b doesn't answer
-private const val HELPER_NOT_RUNNING = "The helper scripts/run-e2e-user-b isn't running, so the test's data " +
-    "couldn't be saved. In a second terminal, run .\\scripts\\run-e2e-user-b.ps1 (Windows) or " +
-    "./scripts/run-e2e-user-b.sh (macOS/Linux) from the repository folder, then run the tests again"
 
 /*  removes everything the tests save, so each test starts from nothing an earlier test or
     run left. Deleting the saved users also deletes their requests, friendships, chats,
@@ -165,44 +125,18 @@ class FriendSystemTest {
     // runs shell commands on the emulator, outside the app
     private val device: UiDevice = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
-    // User A's user_id, the @a of the SQL
-    private val userAId: Int by lazy { SignedInUser.userId() }
-
-    companion object {
-        // set once the helper didn't answer, kept for the rest of the run since JUnit makes a new instance per test
-        private var helperMissing = false
-    }
-
     @Before
     fun saveTestUsers() {
-        requireLocalBackend()
-        runSql(CLEANUP_SQL + SEED_SQL)
-    }
-
-    /*  the helper saves the test data in the local MySQL container, so the app must use the local
-        backend too. The local backend is plain HTTP on port 3000 (no Caddy), the deployed one is
-        HTTPS, so an https:// address means the app would never see the saved data
-     */
-    private fun usesLocalBackend(): Boolean = Uri.parse(BuildConfig.API_BASE_URL).scheme == "http"
-
-    private fun requireLocalBackend() {
-        if (!usesLocalBackend()) {
-            throw AssertionError(
-                "The Friend System tests need the local backend, but the app uses " +
-                    "\"${BuildConfig.API_BASE_URL}\". Set API_BASE_URL=http://10.0.2.2:3000 in " +
-                    "frontend/local.properties and run the tests again"
-            )
-        }
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
     }
 
     // a test that fails while offline must not leave the emulator without a network
     @After
     fun removeTestUsers() {
         setNetwork(on = true)
-        // nothing was saved if the app doesn't use the local backend, see requireLocalBackend
-        if (usesLocalBackend()) {
-            runSql(CLEANUP_SQL)
-        }
+        // nothing was saved if the app doesn't use the local backend, see E2eHelper.requireLocalBackend
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // Use case 4: Search Users, its main success scenario and failure scenario 3a
@@ -453,7 +387,7 @@ class FriendSystemTest {
         composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { !chatIsOffline() }
 
         // 1. The friend sends the user a message
-        sendAs(FRIEND_GOOGLE_ID, chatId, liveText)
+        E2eHelper.sendAs(FRIEND_GOOGLE_ID, chatId, liveText)
 
         // 2. System shows the new message right away, below the earlier ones, from that friend
         waitForText(liveText, MESSAGE_TIMEOUT_MILLIS)
@@ -462,85 +396,6 @@ class FriendSystemTest {
         }
         composeRule.onAllNodes(senderName(FRIEND_NAME)).assertCountEquals(2)
         composeRule.onNode(chatTitle(FRIEND_NAME)).assertIsDisplayed()
-    }
-
-    // has scripts/run-e2e-user-b run the SQL, after setting @a to User A
-    private fun runSql(sql: String) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        File(context.filesDir, SQL_FILE_NAME).writeText("SET @a = $userAId;\n$sql")
-        val answer = askHelper("RUN SQL: files/$SQL_FILE_NAME")
-        if (answer != SQL_DONE) throw AssertionError("scripts/run-e2e-user-b answered \"$answer\" to the test's SQL")
-    }
-
-    /*  sends a chat message as a saved test user, through the server's chat WebSocket as that
-        user's phone would, with a token scripts/run-e2e-user-b makes. Waits until the server
-        has saved it and sent it to the chat
-     */
-    private fun sendAs(googleId: String, chatId: Int, text: String) {
-        val token = askHelper("TOKEN FOR: $googleId")
-        val host = Uri.parse(BuildConfig.API_BASE_URL).host
-        val answered = CountDownLatch(1)
-        var problem: String? = null
-        val socket = OkHttpClient().newWebSocket(
-            Request.Builder()
-                .url("ws://$host:$CHAT_SOCKET_PORT/?chat_id=$chatId")
-                .header("Authorization", "Bearer $token")
-                .build(),
-            object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    val request = JSONObject().put("type", "send_message").put("chat_id", chatId).put("text", text)
-                    webSocket.send(request.toString())
-                }
-
-                // the server answers new_message once the message is saved and sent to the chat
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    if (JSONObject(text).optString("type") != "new_message") problem = text
-                    answered.countDown()
-                }
-
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    problem = "${response?.code ?: ""} $t"
-                    answered.countDown()
-                }
-            }
-        )
-        try {
-            if (!answered.await(MESSAGE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                throw AssertionError("The server didn't answer the message sent as $googleId")
-            }
-            problem?.let { throw AssertionError("Sending a message as $googleId failed: $it") }
-        } finally {
-            socket.close(CLOSE_NORMAL, null)
-        }
-    }
-
-    /*  logs the request for scripts/run-e2e-user-b and returns its answer. Fails if the helper
-        reports an error or doesn't answer in time. Once it hasn't answered, every later request
-        fails straight away, so a run without the helper ends in about a minute instead of
-        waiting for each test
-     */
-    private fun askHelper(request: String): String {
-        if (helperMissing) throw AssertionError(HELPER_NOT_RUNNING)
-        device.executeShellCommand("rm -f $SQL_RESULT_FILE")
-        Log.i(LOG_TAG, request)
-
-        val deadline = System.currentTimeMillis() + SQL_TIMEOUT_MILLIS
-        while (true) {
-            val answer = device.executeShellCommand("cat $SQL_RESULT_FILE").trim()
-            if (answer == SQL_FAILED) {
-                throw AssertionError("scripts/run-e2e-user-b couldn't do \"$request\", its terminal says why")
-            }
-            // cat prints nothing, or an error, until the helper has written its answer
-            if (answer.isNotEmpty() && !answer.contains("No such file")) {
-                device.executeShellCommand("rm -f $SQL_RESULT_FILE")
-                return answer
-            }
-            if (System.currentTimeMillis() > deadline) {
-                helperMissing = true
-                throw AssertionError(HELPER_NOT_RUNNING)
-            }
-            Thread.sleep(RECHECK_MILLIS)
-        }
     }
 
     private fun openFriends() {

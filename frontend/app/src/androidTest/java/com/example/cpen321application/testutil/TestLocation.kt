@@ -13,9 +13,9 @@ import androidx.test.uiautomator.UiDevice
 // latitude and longitude of a fake phone location, in degrees
 data class TestPoint(val latitude: Double, val longitude: Double)
 
-/*  the fake phone locations the game discovery E2E tests use. They must match DISCOVER_SPOT
-    and GAMES_SPOT in backend/tests/e2e/seedGameDiscovery.ts, which saves the test games
-    around them, in open ocean so no real game is within Discover's 50 km
+/*  the fake phone locations the game E2E tests use, and save their test games around (gameSql),
+    in open ocean so no real game is within Discover's 50 km. The two spots are about 111 km
+    apart, so the games near one don't show at the other
  */
 val DISCOVER_SPOT = TestPoint(latitude = 45.0, longitude = -135.0)
 val GAMES_SPOT = TestPoint(latitude = 46.0, longitude = -135.0)

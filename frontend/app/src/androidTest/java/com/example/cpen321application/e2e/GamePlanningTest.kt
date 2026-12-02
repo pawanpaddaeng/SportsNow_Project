@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,17 +21,23 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.testutil.E2eHelper
+import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.LOAD_TIMEOUT_MILLIS
 import com.example.cpen321application.testutil.expectToast
+import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
+import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.waitAndScrollTo
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// the games backend/tests/e2e/seedGameDiscovery.ts saves for User A, one per test
+// the games SEED_SQL saves for User A, one per test
 private const val EDIT_GAME = "E2E Edit"
 private const val CANCEL_GAME = "E2E Cancel"
 private const val INVITE_GAME = "E2E Invite"
@@ -52,24 +58,73 @@ private const val RILEY = "Riley Player"
 
 private const val NO_REQUESTS = "No join requests right now. You'll get a notification when someone asks to join."
 
+/*  removes everything the game tests save: deleting the test users (Google ids starting
+    "e2e-test-") also deletes their games, friendships, friend chats and join requests, and
+    their place in User A's games (ON DELETE CASCADE), and User A's games whose titles start
+    with "E2E " go too
+ */
+private const val CLEANUP_SQL = """
+DELETE FROM users WHERE google_id LIKE 'e2e-test-%';
+DELETE FROM games WHERE organizer_id = @a AND title LIKE 'E2E %';
+"""
+
+/*  makes the test user @id User A's friend, as accepting a friend request does: a friendship
+    row for each of them, and their chat, saved lowest user id first as the app saves it
+ */
+private fun friendshipSql(id: String) = """
+INSERT INTO friendships (user_id, friend_id) VALUES (@a, @$id), (@$id, @a);
+INSERT INTO chats (user_low_id, user_high_id) VALUES (LEAST(@a, @$id), GREATEST(@a, @$id));
+"""
+
+/*  User A's game for each test, with only User A in them and room for 10 players, except that
+    "E2E Accept" and "E2E Reject" have a pending join request from Alex Asker and Blake Asker,
+    and Riley Player is in "E2E Remove". Fiona Friend and Finn Friend are User A's friends.
+    Each game starts on a different day, so Home always lists them in the same order
+ */
+private val SEED_SQL = userSql("fiona", "e2e-test-fiona", "Fiona", "Friend") + friendshipSql("fiona") +
+    userSql("finn", "e2e-test-finn", "Finn", "Friend") + friendshipSql("finn") +
+    userSql("alex", "e2e-test-alex", "Alex", "Asker") +
+    userSql("blake", "e2e-test-blake", "Blake", "Asker") +
+    userSql("riley", "e2e-test-riley", "Riley", "Player") +
+    gameSql("edit", "@a", EDIT_GAME, "basketball", GAMES_SPOT, metresNorth = 800, daysAhead = 1) +
+    gameSql("cancel", "@a", CANCEL_GAME, "soccer", GAMES_SPOT, metresNorth = 900, daysAhead = 2) +
+    gameSql("invite", "@a", INVITE_GAME, "volleyball", GAMES_SPOT, metresNorth = 1000, daysAhead = 3) +
+    gameSql("accept", "@a", ACCEPT_GAME, "basketball", GAMES_SPOT, metresNorth = 1100, daysAhead = 4) +
+    gameSql("reject", "@a", REJECT_GAME, "basketball", GAMES_SPOT, metresNorth = 1200, daysAhead = 5) +
+    gameSql("remove", "@a", REMOVE_GAME, "tennis", GAMES_SPOT, metresNorth = 1300, daysAhead = 6) + """
+INSERT INTO join_requests (game_id, user_id, skill_level, play_frequency, message) VALUES
+    (@accept, @alex, 'intermediate', 'weekly', 'Happy to play any position!'),
+    (@reject, @blake, 'beginner', 'rarely', 'First time playing, hope that is okay.');
+INSERT INTO game_players (game_id, user_id) VALUES (@remove, @riley);
+"""
+
 /*  E2E tests for Edit Game (use case 18), Cancel Game (19), Invite Friends (20), Accept Join
     Request (21), Reject Join Request (22) and Remove Player (23) in Requirements and Design,
     section 3.4. CreateGameTest tests Create Game (use case 17). Each test opens its own game
     from Home, so none depends on another.
 
     Before the tests:
-      - User A is signed in and the app shows its main screen.
-      - backend/tests/e2e/seedGameDiscovery.ts was run (Testing.md section 4.2), which saved
-        the games above for User A, with only User A in them and room for 10 players, except:
-        "E2E Accept" and "E2E Reject" have a pending join request from Alex Asker and Blake
-        Asker, and Riley Player is in "E2E Remove". It also made Fiona Friend and Finn Friend
-        User A's friends. The tests change these games, so they need a fresh seed for each run.
+      - User A is signed in and the app shows its main screen, using the local backend.
+      - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
+      - Each test saves the games and users above (SEED_SQL) before it and removes them
+        (CLEANUP_SQL) after it, so a test that changes its game doesn't affect the next run.
  */
 @RunWith(AndroidJUnit4::class)
 class GamePlanningTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun setUp() {
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
+    }
+
+    @After
+    fun tearDown() {
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
+    }
 
     // Edit Game: the organiser changes the details of a game they created
     @Test

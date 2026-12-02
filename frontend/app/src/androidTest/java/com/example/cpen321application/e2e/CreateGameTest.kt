@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import android.Manifest
 import android.net.ConnectivityManager
@@ -23,7 +23,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.testutil.E2eHelper
+import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.expectToast
+import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
 import com.example.cpen321application.testutil.scrollTo
 import com.example.cpen321application.testutil.waitAndScrollTo
@@ -38,8 +41,21 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-// the game backend/tests/e2e/seedGameDiscovery.ts saves for User A, shown once Home has loaded
+// the game SEED_SQL saves for User A, shown once Home has loaded
 private const val ORGANIZED_GAME = "E2E Organized"
+
+/*  removes everything the game tests save: deleting the test users (Google ids starting
+    "e2e-test-") also deletes their games, with the games' players, chats, messages and join
+    requests (ON DELETE CASCADE), and User A's games whose titles start with "E2E " go too,
+    including the ones these tests make
+ */
+private const val CLEANUP_SQL = """
+DELETE FROM users WHERE google_id LIKE 'e2e-test-%';
+DELETE FROM games WHERE organizer_id = @a AND title LIKE 'E2E %';
+"""
+
+// "E2E Organized", organized by User A, which the tests only use to know Home has loaded
+private val SEED_SQL = gameSql("organized", "@a", ORGANIZED_GAME, "tennis", GAMES_SPOT, metresNorth = 700, daysAhead = 1)
 
 // how long the phone may take to look up the address of the place under the pin
 private const val ADDRESS_TIMEOUT_MILLIS = 30_000L
@@ -57,13 +73,16 @@ private const val MAP_START_COORDINATES = "49.26060, -123.24600"
 private val DATE_INPUT_FORMAT = DateTimeFormatter.ofPattern("MMddyyyy")
 
 /*  E2E tests for Use Case 3: Create Game (Requirements and Design, section 3.5), use case 17
-    in section 3.4. 4a and 8b can't be tested end to end, see Testing.md section 4.2.
+    in section 3.4. 4a and 8b can't be tested end to end, see Testing.md section 4.2: the map
+    shows "Search unavailable" (4a1) only when Google's Places client can't be made, i.e. the
+    Maps API key is missing or rejected, not when the network is off.
 
     Before the tests:
-      - User A is signed in and the app shows its main screen.
-      - backend/tests/e2e/seedGameDiscovery.ts was run (Testing.md section 4.2), which saved
-        "E2E Organized" for User A. The tests only use it to know Home has loaded. Each game
-        they make gets a new title starting with "E2E ", which the next seed removes.
+      - User A is signed in and the app shows its main screen, using the local backend.
+      - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
+      - Each test saves "E2E Organized" (SEED_SQL) before it and removes it (CLEANUP_SQL) after
+        it. Each game a test makes gets a new title starting with "E2E ", which CLEANUP_SQL also
+        removes.
       - The emulator is a Google Play or Google APIs image, which can look up addresses, with
         its language set to English (United States).
       - Each test gives the app location permission, which the map asks for when it opens.
@@ -78,6 +97,8 @@ class CreateGameTest {
 
     @Before
     fun setUp() {
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val packageName = instrumentation.targetContext.packageName
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -87,6 +108,7 @@ class CreateGameTest {
     @After
     fun tearDown() {
         setAirplaneMode(false)
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // main success scenario (steps 1 to 8)

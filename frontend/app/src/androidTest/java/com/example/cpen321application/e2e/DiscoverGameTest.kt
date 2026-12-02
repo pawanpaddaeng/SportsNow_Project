@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -13,9 +13,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.DISCOVER_SPOT
+import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.NO_GAMES_SPOT
 import com.example.cpen321application.testutil.TestLocation
+import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
+import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.scrollTo
 import com.example.cpen321application.testutil.waitForText
 import org.junit.After
@@ -25,19 +28,36 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// the games backend/tests/e2e/seedGameDiscovery.ts saves around DISCOVER_SPOT, closest first
+// the games SEED_SQL saves around DISCOVER_SPOT, closest first
 private const val NEAR_GAME = "E2E Basketball Near"
 private const val FAR_GAME = "E2E Basketball Far"
 private const val SOCCER_GAME = "E2E Soccer"
 
+/*  removes everything the game tests save: deleting the test users (Google ids starting
+    "e2e-test-") also deletes their games, with the games' players, chats, messages and join
+    requests (ON DELETE CASCADE), and User A's games whose titles start with "E2E " go too
+ */
+private const val CLEANUP_SQL = """
+DELETE FROM users WHERE google_id LIKE 'e2e-test-%';
+DELETE FROM games WHERE organizer_id = @a AND title LIKE 'E2E %';
+"""
+
+/*  a test organizer, "Olive Organizer", with three games around DISCOVER_SPOT: two basketball
+    games 200 m and 1 km away and a soccer game 2 km away, and no volleyball games. They are
+    the organizer's, since Discover never shows a user their own games
+ */
+private val SEED_SQL = userSql("organizer", "e2e-test-organizer", "Olive", "Organizer") +
+    gameSql("near", "@organizer", NEAR_GAME, "basketball", DISCOVER_SPOT, metresNorth = 200, daysAhead = 1) +
+    gameSql("far", "@organizer", FAR_GAME, "basketball", DISCOVER_SPOT, metresNorth = 1000, daysAhead = 2) +
+    gameSql("soccer", "@organizer", SOCCER_GAME, "soccer", DISCOVER_SPOT, metresNorth = 2000, daysAhead = 3)
+
 /*  E2E tests for Use Case 4: Discover Game (Requirements and Design, section 3.5).
 
     Before the tests:
-      - User A is signed in and the app shows its main screen.
-      - backend/tests/e2e/seedGameDiscovery.ts was run (Testing.md section 4.2), which saved
-        three games by a test organizer around DISCOVER_SPOT: two basketball games 200 m and
-        1 km away and a soccer game 2 km away, with no volleyball games.
-      - Each test sets the phone's location with TestLocation.
+      - User A is signed in and the app shows its main screen, using the local backend.
+      - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
+      - Each test saves its games (SEED_SQL) before it and removes them (CLEANUP_SQL) after it,
+        and sets the phone's location with TestLocation.
  */
 @RunWith(AndroidJUnit4::class)
 class DiscoverGameTest {
@@ -50,12 +70,15 @@ class DiscoverGameTest {
 
     @Before
     fun setUp() {
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
         location.start()
     }
 
     @After
     fun tearDown() {
         location.stop()
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // main success scenario (steps 1 to 5) and failure scenario 5a

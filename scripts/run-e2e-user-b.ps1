@@ -3,8 +3,8 @@
 The frontend E2E tests' helper, run in a second terminal while scripts\run-frontend-e2e-tests.ps1
 runs. It does two things for the tests on User A's emulator:
 
-  - Runs the SQL a test asks for. The Friend System tests keep their test data, and the SQL
-    that saves and removes it, in the test file. A test saves its SQL in the app's files and
+  - Runs the SQL a test asks for. The E2E tests keep their test data, and the SQL that saves
+    and removes it, in each test file. A test saves its SQL in the app's files and
     logs "RUN SQL: <file>". This helper reads that file and runs it in the MySQL container,
     then tells the test whether it worked.
   - Makes a sign-in token for a test user the test saved, when a test logs
@@ -27,8 +27,8 @@ $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..')).Path
 $LocalProperties = Join-Path $Root 'frontend\local.properties'
 
-# must match LOG_TAG, the done and result files, and APP_PACKAGE in the E2E tests
-$LogTag = 'FriendSystemTest'
+# must match E2E_LOG_TAG, the done and result files, and the app's package in the E2E tests (testutil/E2eHelper.kt)
+$LogTag = 'E2ETest'
 $DoneFile = '/data/local/tmp/e2e-user-b-done'
 $Done = 'done'
 $SqlResultFile = '/data/local/tmp/e2e-sql-result'

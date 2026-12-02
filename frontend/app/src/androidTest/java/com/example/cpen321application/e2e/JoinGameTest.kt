@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import android.net.ConnectivityManager
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,10 +19,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.TestLocation
 import com.example.cpen321application.testutil.TestOrganizer
+import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
+import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.scrollTo
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
@@ -32,7 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// the games backend/tests/e2e/seedGameDiscovery.ts saves around GAMES_SPOT, one per test
+// the games SEED_SQL saves around GAMES_SPOT, one per test
 private const val JOIN_GAME = "E2E Join"
 private const val CANCELLED_GAME = "E2E Join Cancelled"
 private const val STARTED_GAME = "E2E Join Started"
@@ -41,16 +44,32 @@ private const val OFFLINE_GAME = "E2E Join Offline"
 // how long the phone may take to reconnect after airplane mode is turned off
 private const val RECONNECT_TIMEOUT_MILLIS = 30_000L
 
+/*  removes everything the game tests save: deleting the test users (Google ids starting
+    "e2e-test-") also deletes their games, with the games' players, chats, messages and join
+    requests (ON DELETE CASCADE), and User A's games whose titles start with "E2E " go too
+ */
+private const val CLEANUP_SQL = """
+DELETE FROM users WHERE google_id LIKE 'e2e-test-%';
+DELETE FROM games WHERE organizer_id = @a AND title LIKE 'E2E %';
+"""
+
+// a test organizer, "Olive Organizer", with a game around GAMES_SPOT for each test, none of which User A has asked to join
+private val SEED_SQL = userSql("organizer", TestOrganizer.GOOGLE_ID, "Olive", "Organizer") +
+    gameSql("join", "@organizer", JOIN_GAME, "basketball", GAMES_SPOT, metresNorth = 100, daysAhead = 1) +
+    gameSql("cancelled", "@organizer", CANCELLED_GAME, "basketball", GAMES_SPOT, metresNorth = 200, daysAhead = 2) +
+    gameSql("started", "@organizer", STARTED_GAME, "basketball", GAMES_SPOT, metresNorth = 300, daysAhead = 3) +
+    gameSql("offline", "@organizer", OFFLINE_GAME, "basketball", GAMES_SPOT, metresNorth = 400, daysAhead = 4)
+
 /*  E2E tests for Use Case 5: Join Game (Requirements and Design, section 3.5).
 
     Before the tests:
-      - User A is signed in and the app shows its main screen.
-      - backend/tests/e2e/seedGameDiscovery.ts was run (Testing.md section 4.2), which saved
-        a game by a test organizer around GAMES_SPOT for each test, none of which User A has
-        asked to join. The organizer's token it printed is passed in as organizerToken, which TestOrganizer uses to cancel
-        or start a game while User A has the join request form open (4a and 4b).
-      - Each test sets the phone's location with TestLocation and opens its game from Discover,
-        so the Player is viewing the details of a game they have not joined (the precondition).
+      - User A is signed in and the app shows its main screen, using the local backend.
+      - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above and make the test
+        organizer's token, which TestOrganizer uses to cancel or start a game while User A has the
+        join request form open (4a and 4b).
+      - Each test saves its games (SEED_SQL) before it and removes them (CLEANUP_SQL) after it,
+        sets the phone's location with TestLocation and opens its game from Discover, so the
+        Player is viewing the details of a game they have not joined (the precondition).
  */
 @RunWith(AndroidJUnit4::class)
 class JoinGameTest {
@@ -63,6 +82,8 @@ class JoinGameTest {
 
     @Before
     fun setUp() {
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
         location.start()
     }
 
@@ -70,6 +91,7 @@ class JoinGameTest {
     fun tearDown() {
         setAirplaneMode(false)
         location.stop()
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // main success scenario (steps 1 to 4) and failure scenario 3a

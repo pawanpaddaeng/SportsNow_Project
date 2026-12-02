@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -12,35 +12,70 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.testutil.E2eHelper
+import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.LOAD_TIMEOUT_MILLIS
+import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
 import com.example.cpen321application.testutil.scrollTo
+import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// the games backend/tests/e2e/seedGameDiscovery.ts saves for User A
+// the games SEED_SQL saves for User A
 private const val ORGANIZED_GAME = "E2E Organized"
 private const val CHAT_GAME = "E2E Chat"
 private const val LEAVE_GAME = "E2E Leave"
+
+/*  removes everything the game tests save: deleting the test users (Google ids starting
+    "e2e-test-") also deletes their games, with the games' players, chats, messages and join
+    requests (ON DELETE CASCADE), and User A's games whose titles start with "E2E " go too
+ */
+private const val CLEANUP_SQL = """
+DELETE FROM users WHERE google_id LIKE 'e2e-test-%';
+DELETE FROM games WHERE organizer_id = @a AND title LIKE 'E2E %';
+"""
+
+/*  "E2E Organized", organized by User A, and "E2E Leave" and "E2E Chat", organized by a test
+    organizer and already joined by User A. Each starts on a different day, so Home always
+    lists them in the same order
+ */
+private val SEED_SQL = userSql("organizer", "e2e-test-organizer", "Olive", "Organizer") +
+    gameSql("leave", "@organizer", LEAVE_GAME, "soccer", GAMES_SPOT, metresNorth = 500, daysAhead = 1) +
+    "INSERT INTO game_players (game_id, user_id) VALUES (@leave, @a);\n" +
+    gameSql("chat", "@organizer", CHAT_GAME, "volleyball", GAMES_SPOT, metresNorth = 600, daysAhead = 2) +
+    "INSERT INTO game_players (game_id, user_id) VALUES (@chat, @a);\n" +
+    gameSql("organized", "@a", ORGANIZED_GAME, "tennis", GAMES_SPOT, metresNorth = 700, daysAhead = 3)
 
 /*  E2E tests for View Upcoming Games (use case 27) and Leave Game (use case 26) in
     Requirements and Design, section 3.4. Both start on the Home screen.
 
     Before the tests:
-      - User A is signed in and the app shows its main screen.
-      - backend/tests/e2e/seedGameDiscovery.ts was run (Testing.md section 4.2), which saved
-        "E2E Organized", organized by User A, and "E2E Chat" and "E2E Leave", organized by a test
-        organizer and already joined by User A. Only the Leave Game test changes them. User B is
-        also in "E2E Chat" when their account exists, so its player count isn't checked.
+      - User A is signed in and the app shows its main screen, using the local backend.
+      - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
+      - Each test saves its games (SEED_SQL) before it and removes them (CLEANUP_SQL) after it.
  */
 @RunWith(AndroidJUnit4::class)
 class MyGamesTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun setUp() {
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
+    }
+
+    @After
+    fun tearDown() {
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
+    }
 
     // View Upcoming Games: the user sees the games they organise and the games they joined
     @Test
