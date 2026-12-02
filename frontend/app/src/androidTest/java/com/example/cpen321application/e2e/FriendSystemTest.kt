@@ -28,10 +28,10 @@ import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.SignedInUser
+import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.ui.screens.friends.FRIEND_REQUEST_CARD_TAG
 import com.example.cpen321application.ui.screens.friends.PERSON_CARD_TAG
 import org.junit.After
-import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
@@ -119,24 +119,20 @@ INSERT INTO chat_messages (chat_id, sender_id, text) VALUES
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class FriendSystemTest {
 
-    @get:Rule
+    // saves the test's users before the app starts, and removes them after the test
+    @get:Rule(order = 0)
+    val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     // runs shell commands on the emulator, outside the app
     private val device: UiDevice = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
-    @Before
-    fun saveTestUsers() {
-        E2eHelper.requireLocalBackend()
-        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
-    }
-
     // a test that fails while offline must not leave the emulator without a network
     @After
-    fun removeTestUsers() {
+    fun turnNetworkBackOn() {
         setNetwork(on = true)
-        // nothing was saved if the app doesn't use the local backend, see E2eHelper.requireLocalBackend
-        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // Use case 4: Search Users, its main success scenario and failure scenario 3a

@@ -21,9 +21,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.MainActivity
-import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.LOAD_TIMEOUT_MILLIS
+import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.expectToast
 import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
@@ -31,8 +31,6 @@ import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.waitAndScrollTo
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,25 +104,19 @@ INSERT INTO game_players (game_id, user_id) VALUES (@remove, @riley);
     Before the tests:
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
-      - Each test saves the games and users above (SEED_SQL) before it and removes them
-        (CLEANUP_SQL) after it, so a test that changes its game doesn't affect the next run.
+      - Each test saves the games and users above (SEED_SQL) before the app starts and removes
+        them (CLEANUP_SQL) after the test, with TestDataRule, so a test that changes its game
+        doesn't affect the next one.
  */
 @RunWith(AndroidJUnit4::class)
 class GamePlanningTest {
 
-    @get:Rule
+    // saves the test's data before the app starts, so Home shows it
+    @get:Rule(order = 0)
+    val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
-
-    @Before
-    fun setUp() {
-        E2eHelper.requireLocalBackend()
-        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
-    }
-
-    @After
-    fun tearDown() {
-        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
-    }
 
     // Edit Game: the organiser changes the details of a game they created
     @Test

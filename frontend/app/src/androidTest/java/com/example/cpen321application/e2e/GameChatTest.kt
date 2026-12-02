@@ -15,9 +15,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.MainActivity
-import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.GAMES_SPOT
 import com.example.cpen321application.testutil.LOAD_TIMEOUT_MILLIS
+import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.TestOrganizer
 import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
@@ -25,9 +25,7 @@ import com.example.cpen321application.testutil.scrollTo
 import com.example.cpen321application.testutil.userSql
 import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
-import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,25 +66,18 @@ INSERT INTO chat_messages (chat_id, sender_id, text)
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above and make the test
         organizer's token, which TestOrganizer uses to read the chat and send a live message.
-      - Each test saves the game and its chat (SEED_SQL) before it and removes them (CLEANUP_SQL)
-        after it.
+      - Each test saves the game and its chat (SEED_SQL) before the app starts and removes them
+        (CLEANUP_SQL) after the test, with TestDataRule.
  */
 @RunWith(AndroidJUnit4::class)
 class GameChatTest {
 
-    @get:Rule
+    // saves the test's data before the app starts, so Home shows it
+    @get:Rule(order = 0)
+    val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
-
-    @Before
-    fun setUp() {
-        E2eHelper.requireLocalBackend()
-        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
-    }
-
-    @After
-    fun tearDown() {
-        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
-    }
 
     // Send Message: a player sends a message to the game's other players
     @Test

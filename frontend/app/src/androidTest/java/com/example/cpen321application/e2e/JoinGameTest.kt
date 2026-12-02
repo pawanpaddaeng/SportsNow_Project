@@ -19,8 +19,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
-import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.GAMES_SPOT
+import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.TestLocation
 import com.example.cpen321application.testutil.TestOrganizer
 import com.example.cpen321application.testutil.gameSql
@@ -67,14 +67,18 @@ private val SEED_SQL = userSql("organizer", TestOrganizer.GOOGLE_ID, "Olive", "O
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above and make the test
         organizer's token, which TestOrganizer uses to cancel or start a game while User A has the
         join request form open (4a and 4b).
-      - Each test saves its games (SEED_SQL) before it and removes them (CLEANUP_SQL) after it,
-        sets the phone's location with TestLocation and opens its game from Discover, so the
+      - Each test saves its games (SEED_SQL) before the app starts and removes them
+        (CLEANUP_SQL) after the test, with TestDataRule, sets the phone's location with TestLocation and opens its game from Discover, so the
         Player is viewing the details of a game they have not joined (the precondition).
  */
 @RunWith(AndroidJUnit4::class)
 class JoinGameTest {
 
-    @get:Rule
+    // saves the test's data before the app starts
+    @get:Rule(order = 0)
+    val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -82,8 +86,6 @@ class JoinGameTest {
 
     @Before
     fun setUp() {
-        E2eHelper.requireLocalBackend()
-        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
         location.start()
     }
 
@@ -91,7 +93,6 @@ class JoinGameTest {
     fun tearDown() {
         setAirplaneMode(false)
         location.stop()
-        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // main success scenario (steps 1 to 4) and failure scenario 3a
@@ -225,13 +226,14 @@ class JoinGameTest {
         composeRule.onNodeWithText("Request to join").assertIsDisplayed()
     }
 
-    // airplane mode cuts the phone off from the server. Turning it off waits until it reconnects
+    /*  airplane mode cuts the phone off from the server. The command returns before the network
+        has gone down or come back, so this waits until it has, or a request made straight after
+        would still get through
+     */
     private fun setAirplaneMode(enabled: Boolean) {
         device.executeShellCommand("cmd connectivity airplane-mode ${if (enabled) "enable" else "disable"}")
-        if (!enabled) {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val connectivity = context.getSystemService(ConnectivityManager::class.java)
-            composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { connectivity.activeNetwork != null }
-        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { (connectivity.activeNetwork == null) == enabled }
     }
 }

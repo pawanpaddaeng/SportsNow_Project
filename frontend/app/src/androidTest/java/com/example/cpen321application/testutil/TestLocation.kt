@@ -8,7 +8,19 @@ import android.location.provider.ProviderProperties
 import android.os.Build
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+
+// Google Play services, which shows a warning over the app when location is turned off
+private const val PLAY_SERVICES_PACKAGE = "com.google.android.gms"
+
+// how long the warning may take to show, or to close after Back
+private const val LOCATION_WARNING_TIMEOUT_MILLIS = 3_000L
+
+// how long location may take to come back on, and how often that's checked
+private const val LOCATION_SWITCH_TIMEOUT_MILLIS = 5_000L
+private const val RECHECK_MILLIS = 100L
 
 // latitude and longitude of a fake phone location, in degrees
 data class TestPoint(val latitude: Double, val longitude: Double)
@@ -41,6 +53,9 @@ class TestLocation(private val device: UiDevice) {
         add(LocationManager.GPS_PROVIDER)
     }
 
+    // whether start() has replaced the providers with test providers, and stop() hasn't put them back
+    private var providersAdded = false
+
     fun start() {
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -51,6 +66,7 @@ class TestLocation(private val device: UiDevice) {
             addTestProvider(provider)
             manager.setTestProviderEnabled(provider, true)
         }
+        providersAdded = true
     }
 
     // the phone is now at point. The fix is new, so the app uses it right away
@@ -67,14 +83,28 @@ class TestLocation(private val device: UiDevice) {
         }
     }
 
-    // turns location on or off in the phone's settings, like the quick settings toggle
+    /*  turns location on or off in the phone's settings, like the quick settings toggle.
+        Turning it off can make Google Play services show a "location is off" warning over the
+        app, which hides the app from the test, so it's closed with Back like a user would.
+        Turning it back on waits until location is really on and switches the test providers
+        back on, so the next moveTo reaches the app
+     */
     fun setLocationEnabled(enabled: Boolean) {
         device.executeShellCommand("cmd location set-location-enabled $enabled")
+        if (enabled) {
+            val deadline = System.currentTimeMillis() + LOCATION_SWITCH_TIMEOUT_MILLIS
+            while (!manager.isLocationEnabled && System.currentTimeMillis() < deadline) Thread.sleep(RECHECK_MILLIS)
+            if (providersAdded) providers.forEach { provider -> manager.setTestProviderEnabled(provider, true) }
+        } else if (device.wait(Until.hasObject(By.pkg(PLAY_SERVICES_PACKAGE)), LOCATION_WARNING_TIMEOUT_MILLIS)) {
+            device.pressBack()
+            device.wait(Until.gone(By.pkg(PLAY_SERVICES_PACKAGE)), LOCATION_WARNING_TIMEOUT_MILLIS)
+        }
     }
 
     // puts the real providers back and turns location back on
     fun stop() {
         providers.forEach { provider -> manager.removeTestProvider(provider) }
+        providersAdded = false
         setLocationEnabled(true)
     }
 

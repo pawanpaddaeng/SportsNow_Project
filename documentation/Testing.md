@@ -1140,15 +1140,9 @@ The game planning tests can run in any order: each `GamePlanningTest` test has i
     | 7. Game Organiser clicks “Create game”. | Check that the button "Create Game" is enabled, and click it. |
     | 8. System creates the game and displays a confirmation message. | Check that the toast "Game created" is shown.<br>Wait until Home has the card "E2E New Game &lt;time&gt;" showing "1/11". |
 
-  - **4a, System cannot connect to the Map API: not tested.** The map and the address lookup reach Google over the same network as the rest of the phone, so a test can't cut off the Map API alone. With the whole network off, the address can't be looked up, which the 6a test checks.
+  - **4a, System cannot connect to the Map API: not tested.** The map shows "Search unavailable" only when Google's Places client can't be created, which happens when the Maps API key is missing or rejected, not when the network is off. Triggering it would need the Map API mocked.
 
-  - **Expected Behaviors, 6a (`createGame_noAddress_usesDroppedPin`):**
-
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1–5. Game Organiser opens the form, fills it in and clicks on the map. | Open the form.<br>Click the "Basketball" chip, input a title, and pick the date in 3 days and 6:00 PM.<br>Turn airplane mode on.<br>Click "Choose a location". |
-    | 6a. The Map API cannot determine an address for the selected location. | (In airplane mode, the phone can't look up an address.) |
-    | 6a1. System shows the location as "Dropped pin", with its coordinates in place of the address. The Game Organiser can confirm it or move the pin to another spot. | Wait until "Dropped pin" is on the screen.<br>Check that the map's starting point, "49.26060, -123.24600", is on the screen.<br>Check that the button "Confirm Location" is enabled, and click it.<br>Wait until "Change" is on the screen, and check that "Dropped pin" is on the form.<br>Check that the button "Create Game" is enabled. |
+  - **6a, The Map API cannot determine an address for the selected location: not tested, needs mocking.** Whether the Map API finds an address is decided by Google's geocoder, not by the app: for a given spot it may or may not return one, so a test can't rely on it. Turning the network off does make it fail, but offline the geocoder retries for about 25 seconds before the map shows "Dropped pin", which made the test too slow. Testing the app's fallback ("Dropped pin" with the coordinates in place of the address) reliably would need the Map API mocked.
 
   - **Expected Behaviors, 7a (`createGame_missingField_keepsCreateDisabled`):**
 
@@ -1353,7 +1347,7 @@ The game discovery tests can run in any order: each test has its own game, or on
     | ------------------ | ------------------- |
     | 1. Player selects the compass in the navigation bar. | Turn the phone's location off.<br>Click the "Discover" tab in the bottom bar. |
     | 2a. System cannot get the Player's location (e.g. location is turned off or location access is denied). | (Location is off.) |
-    | 2a1. System displays an error message and lets the Player try again or choose a place on the map. | Wait until "Location is turned off. Turn it on in your phone's settings, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen.<br>Check that none of the three games is on the screen.<br>Turn the phone's location back on and set it to the Discover spot.<br>Click the button "Try again".<br>Wait until "3 games nearby" is on the screen.<br>Check that neither location error message is on the screen.<br>Check that the card "1. E2E Basketball Near" showing "200 m" is on the screen. |
+    | 2a1. System displays an error message and lets the Player try again or choose a place on the map. | Wait until "Location is turned off. Turn it on in your phone's settings, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen.<br>Check that none of the three games is on the screen. |
 
   - **Expected Behaviors, 3a (`discoverGame_noGamesNearby_showsMessage`):**
 

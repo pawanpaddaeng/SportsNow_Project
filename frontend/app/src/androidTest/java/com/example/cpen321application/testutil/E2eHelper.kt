@@ -11,6 +11,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import org.junit.rules.ExternalResource
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -162,6 +163,22 @@ object E2eHelper {
             }
             Thread.sleep(RECHECK_MILLIS)
         }
+    }
+}
+
+/*  saves a test's data before the test and removes it after, as a JUnit rule. Give it
+    @get:Rule(order = 0) and the compose rule order = 1, so the data is saved before the app
+    starts: screens such as Home load once when the app starts, and wouldn't show data saved
+    later in @Before. Nothing is saved or removed if the app doesn't use the local backend
+ */
+class TestDataRule(private val seedSql: String, private val cleanupSql: String) : ExternalResource() {
+    override fun before() {
+        E2eHelper.requireLocalBackend()
+        E2eHelper.runSql(cleanupSql + seedSql)
+    }
+
+    override fun after() {
+        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(cleanupSql)
     }
 }
 

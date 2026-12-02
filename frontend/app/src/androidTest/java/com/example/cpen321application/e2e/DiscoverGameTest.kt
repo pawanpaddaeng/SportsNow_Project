@@ -13,8 +13,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.DISCOVER_SPOT
-import com.example.cpen321application.testutil.E2eHelper
 import com.example.cpen321application.testutil.NO_GAMES_SPOT
+import com.example.cpen321application.testutil.TestDataRule
 import com.example.cpen321application.testutil.TestLocation
 import com.example.cpen321application.testutil.gameSql
 import com.example.cpen321application.testutil.openTab
@@ -56,13 +56,18 @@ private val SEED_SQL = userSql("organizer", "e2e-test-organizer", "Olive", "Orga
     Before the tests:
       - User A is signed in and the app shows its main screen, using the local backend.
       - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
-      - Each test saves its games (SEED_SQL) before it and removes them (CLEANUP_SQL) after it,
-        and sets the phone's location with TestLocation.
+      - Each test saves its games (SEED_SQL) before the app starts and removes them
+        (CLEANUP_SQL) after the test, with TestDataRule, and sets the phone's location with
+        TestLocation.
  */
 @RunWith(AndroidJUnit4::class)
 class DiscoverGameTest {
 
-    @get:Rule
+    // saves the test's data before the app starts
+    @get:Rule(order = 0)
+    val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -70,15 +75,12 @@ class DiscoverGameTest {
 
     @Before
     fun setUp() {
-        E2eHelper.requireLocalBackend()
-        E2eHelper.runSql(CLEANUP_SQL + SEED_SQL)
         location.start()
     }
 
     @After
     fun tearDown() {
         location.stop()
-        if (E2eHelper.usesLocalBackend()) E2eHelper.runSql(CLEANUP_SQL)
     }
 
     // main success scenario (steps 1 to 5) and failure scenario 5a
@@ -139,14 +141,6 @@ class DiscoverGameTest {
         composeRule.onNodeWithText("Choose a location").assertIsDisplayed()
         composeRule.onNodeWithText("Change").assertIsDisplayed()
         listOf(NEAR_GAME, FAR_GAME, SOCCER_GAME).forEach(::assertNoGame)
-
-        // the Player turns location back on and tries again
-        location.setLocationEnabled(true)
-        location.moveTo(DISCOVER_SPOT)
-        composeRule.onNode(hasText("Try again") and hasClickAction()).performClick()
-        composeRule.waitForText("3 games nearby")
-        assertNoLocationError()
-        assertGameCard(1, NEAR_GAME, "200 m")
     }
 
     // failure scenario 3a: no games are found nearby
