@@ -70,8 +70,7 @@ The tests were scored against the CP2 scope: one end-to-end feature and all inte
 
 - **Description:** On a physical device using MatchMarket's deployed back end, no photos load anywhere in the app.
 - **Steps to reproduce:** [WRITE_HERE: e.g. 1. Install MatchMarket's APK on a physical Android phone. 2. Sign in, using the deployed back end. 3. Open any screen that shows photos.]
-- **Screenshots:** [WRITE_HERE]
-- **Severity:** [WRITE_HERE]
+
 
 ### 3.2. Review You Received
 
