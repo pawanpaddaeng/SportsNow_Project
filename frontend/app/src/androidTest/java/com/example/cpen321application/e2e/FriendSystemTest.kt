@@ -2,6 +2,7 @@ package com.example.cpen321application.e2e
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.util.Log
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import com.example.cpen321application.BuildConfig
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.SignedInUser
 import com.example.cpen321application.ui.screens.friends.FRIEND_REQUEST_CARD_TAG
@@ -90,6 +92,11 @@ private const val SQL_FILE_NAME = "e2e-friend-test.sql"
 private const val SQL_RESULT_FILE = "/data/local/tmp/e2e-sql-result"
 private const val SQL_DONE = "done"
 private const val SQL_FAILED = "failed"
+
+// what a test fails with when scripts/run-e2e-user-b doesn't answer
+private const val HELPER_NOT_RUNNING = "The helper scripts/run-e2e-user-b isn't running, so the test's data " +
+    "couldn't be saved. In a second terminal, run .\\scripts\\run-e2e-user-b.ps1 (Windows) or " +
+    "./scripts/run-e2e-user-b.sh (macOS/Linux) from the repository folder, then run the tests again"
 
 /*  removes everything the tests save, so each test starts from nothing an earlier test or
     run left. Deleting the saved users also deletes their requests, friendships, chats,
@@ -167,16 +174,41 @@ class FriendSystemTest {
     // whether this test asked User B for a step, the helper then waits for Enter before it runs more SQL
     private var askedUserB = false
 
+    companion object {
+        // set once the helper didn't answer, kept for the rest of the run since JUnit makes a new instance per test
+        private var helperMissing = false
+    }
+
     @Before
     fun saveTestUsers() {
+        requireLocalBackend()
         runSql(CLEANUP_SQL + SEED_SQL)
+    }
+
+    /*  the helper saves the test data in the local MySQL container, so the app must use the local
+        backend too. The local backend is plain HTTP on port 3000 (no Caddy), the deployed one is
+        HTTPS, so an https:// address means the app would never see the saved data
+     */
+    private fun usesLocalBackend(): Boolean = Uri.parse(BuildConfig.API_BASE_URL).scheme == "http"
+
+    private fun requireLocalBackend() {
+        if (!usesLocalBackend()) {
+            throw AssertionError(
+                "The Friend System tests need the local backend, but the app uses " +
+                    "\"${BuildConfig.API_BASE_URL}\". Set API_BASE_URL=http://10.0.2.2:3000 in " +
+                    "frontend/local.properties and run the tests again"
+            )
+        }
     }
 
     // a test that fails while offline must not leave the emulator without a network
     @After
     fun removeTestUsers() {
         setNetwork(on = true)
-        runSql(CLEANUP_SQL, if (askedUserB) USER_B_TIMEOUT_MILLIS else SQL_TIMEOUT_MILLIS)
+        // nothing was saved if the app doesn't use the local backend, see requireLocalBackend
+        if (usesLocalBackend()) {
+            runSql(CLEANUP_SQL, if (askedUserB) USER_B_TIMEOUT_MILLIS else SQL_TIMEOUT_MILLIS)
+        }
     }
 
     // Use case 4: Search Users, its main success scenario and failure scenario 3a
@@ -439,9 +471,12 @@ class FriendSystemTest {
     }
 
     /*  has scripts/run-e2e-user-b run the SQL, after setting @a to User A and @bea to User B.
-        Fails if the helper reports an error or doesn't answer in time
+        Fails if the helper reports an error or doesn't answer in time. Once it hasn't answered,
+        every later call fails straight away, so a run without the helper ends in about a
+        minute instead of waiting for each test
      */
     private fun runSql(sql: String, timeoutMillis: Long = SQL_TIMEOUT_MILLIS) {
+        if (helperMissing) throw AssertionError(HELPER_NOT_RUNNING)
         val variables = "SET @a = $userAId;\n" +
             "SET @bea = (SELECT user_id FROM users WHERE first_name = '$USER_B_FIRST_NAME' " +
             "AND last_name = '$USER_B_LAST_NAME' LIMIT 1);\n"
@@ -457,7 +492,8 @@ class FriendSystemTest {
                 SQL_FAILED -> throw AssertionError("scripts/run-e2e-user-b couldn't run the test's SQL, its terminal says why")
             }
             if (System.currentTimeMillis() > deadline) {
-                throw AssertionError("scripts/run-e2e-user-b didn't run the test's SQL, start it in a second terminal before the tests")
+                helperMissing = true
+                throw AssertionError(HELPER_NOT_RUNNING)
             }
             Thread.sleep(RECHECK_MILLIS)
         }
