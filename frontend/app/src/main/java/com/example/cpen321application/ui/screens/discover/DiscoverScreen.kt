@@ -35,7 +35,7 @@ import java.util.Locale
 
 /*  what the Discover screen shows. location is where the games were searched around,
     null until it is known. place is the place the user picked to search around instead
-    of their own location, null when searching near them. isLoading shows a loading bar,
+    of their own location, null when searching near them. isLoading shows the refresh spinner,
     errorMessage a problem with a Try again button: no location (2a) or the games couldn't
     load. games are the last loaded games, they stay visible while refreshing
  */
@@ -72,7 +72,14 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, modifier: M
     val sportLabel = SPORTS.firstOrNull { it.second == selectedSport }?.first
     val animateCards = rememberFirstLoadAnimation(hasItems = state.games.isNotEmpty())
 
-    LazyTabScreen(selectedTab = BottomTab.Discover, onTabSelected = actions.onTabSelected, modifier = modifier) {
+    // swiping down the list refreshes it like the refresh button, with the spinner at the top
+    LazyTabScreen(
+        selectedTab = BottomTab.Discover,
+        onTabSelected = actions.onTabSelected,
+        modifier = modifier,
+        isRefreshing = state.isLoading,
+        onRefresh = actions.onRefresh
+    ) {
         item(key = "header") {
             Header(place = state.place, isLoading = state.isLoading, onRefresh = actions.onRefresh)
         }
@@ -90,17 +97,6 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, modifier: M
 
         item(key = "sports") {
             SportFilter(selectedSport = selectedSport, onSelect = { selectedSport = it })
-        }
-
-        // thin loading bar while the games update, the current list stays visible
-        if (state.isLoading) {
-            item(key = "loading") {
-                LinearProgressIndicator(
-                    color = SportsPrimary,
-                    trackColor = SportsPrimaryContainer,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
 
         if (state.errorMessage != null) {
