@@ -62,6 +62,9 @@ fun AppNavigation(
             app.registerNotifications()
             // the bell's count
             app.notificationsState.refresh()
+        } else {
+            // in case the last sign out couldn't, e.g. with no connection
+            app.unregisterNotifications()
         }
     }
 
