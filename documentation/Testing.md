@@ -1031,8 +1031,16 @@ User B's screens don't update by themselves: a new friend, or a join request tha
 
 The tests don't change the back end directly, so they work with any back end. Every test sets up what it needs, and cleans up after itself, through the back end's API as User A (`SignedInUser`), with the token the app saved when User A signed in:
 
-1. **Before the app starts**, `UserASetupRule` runs the test's setup: it creates User A's test games (`POST /api/games`) and resets User A's friendship with User B. It runs before the app starts because screens such as Home load once when the app starts, and wouldn't show data made later.
-2. **After the test**, whether it passed or failed, `UserASetupRule` runs the test's cleanup: it cancels every game User A organized whose title starts with "E2E " and that hasn't started (`POST /api/games/{gameId}/cancel`), and resets the friendship with User B again. A run that stopped part way is cleaned up by the next test that runs.
+1. **Before the app starts**, `UserASetupRule` runs the test's setup, which differs by class (see the table below). It runs before the app starts because screens such as Home load once when the app starts, and wouldn't show data made later.
+2. **After the test**, whether it passed or failed, `UserASetupRule` runs the test's cleanup. A run that stopped part way is cleaned up by the next test of the same kind that runs.
+
+| **Test class** | **Setup** | **Cleanup** |
+| -------------- | --------- | ----------- |
+| `FriendSystemTest` | Resets User A's friendship with User B | Resets the friendship again |
+| `GamePlanningWithUserBTest` | Resets the friendship, sends User B a friend request, and creates User A's game (`POST /api/games`) | Cancels User A's test games, then resets the friendship |
+| `CreateGameTest`, `GamePlanningTest`, `GameDiscoveryTest` | Creates User A's games (`POST /api/games`) | Cancels User A's test games |
+
+Cancelling User A's test games cancels every game User A organized whose title starts with "E2E " and that hasn't started (`POST /api/games/{gameId}/cancel`), the earlier runs' included.
 3. **Resetting the friendship** (`GET /api/users/search` for "Bea Tester"): if User A and User B are friends, User A removes User B (`DELETE /api/friends/{userId}`), which also deletes their chat and its messages, so a new run's chat starts empty. If User B sent User A a request, User A declines it. A request User A sent can only be answered by User B, which is what step B0 asks.
 
 Every title and message a test makes has the time the test started in it (`newRunId`, such as "E2E Planning 004739"), so one run's game or message can't be mistaken for an earlier run's, even on a back end other people use. The other people's games on that back end don't matter either: the tests look for their own titles, and Discover's 5a check picks a sport no game near UBC has.
