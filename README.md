@@ -65,12 +65,16 @@ cp backend/.env.example backend/.env
 cp .env.example .env
 ```
 
-Set at least:
+**`backend/.env`** (the backend server's settings):
 - `JWT_SECRET`: a long random string used to sign auth tokens.
 - `GOOGLE_CLIENT_ID`: same **Web** OAuth client ID as the frontend, used to verify sign ins. See [Google Sign In](#google-sign-in), step 2.
 - `GOOGLE_APPLICATION_CREDENTIALS=./firebase-service-account.json`: Firebase service account key for sending push notifications, saved as `backend/firebase-service-account.json` (it is a secret: never commit it). See [Firebase](#firebase), step 4, for how to get it. The file must exist **before** you run `docker compose up`: Docker Compose mounts it into the container, and if it is missing Docker creates an empty folder with that name instead and push notifications fail. If that happens, delete the folder, add the file, and start the backend again.
-- `PORT` (optional): defaults to `3000` if unset.
-- In the root `.env`: `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` (database credentials), and `SERVER_IP`: public IP of the server (Caddy serves `https://<SERVER_IP>.sslip.io`). Locally `SERVER_IP` is unused but must still be set to any value.
+- `PORT` (optional): the HTTP API's port, defaults to `3000` if unset.
+- `WS_PORT` (optional): the chat WebSocket's port, defaults to `8080` if unset. The app expects `8080` when it talks to a local backend.
+
+**Root `.env`** (used by Docker Compose for the database and Caddy):
+- `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`: the database credentials. The MySQL container is created with them, and the backend uses them to connect.
+- `SERVER_IP`: public IP of the server (Caddy serves `https://<SERVER_IP>.sslip.io`). Locally it is unused but must still be set to any value.
 
 
 ### Run with Docker Compose
