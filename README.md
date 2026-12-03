@@ -27,12 +27,15 @@ Install the following before the frontend or backend setup steps:
 4. **Set up emulator/device**:
    - Create a new AVD (Android Virtual Device) by selecting Pixel 9 as the device and Android Baklava (API level 36) as the system image.
    - Alternatively, connect a physical Android device running Android 16 (API level 36).
-5. **Setup app config**: Copy the example file, then fill in local values:
-   ```bash
-   cp frontend/local.properties.example frontend/local.properties
-   ```
+5. **Setup app config**: the app's settings go in `frontend/local.properties`.
+   - If the file already exists (Android Studio creates it with `sdk.dir` the first time you open `frontend/`), don't copy the example over it, since that would replace your `sdk.dir`. Open it and add the lines below `sdk.dir` from `frontend/local.properties.example`.
+   - If it doesn't exist yet, copy the example:
+     ```bash
+     cp frontend/local.properties.example frontend/local.properties
+     ```
+
    Set at least:
-   - `sdk.dir`: path to your Android SDK. Android Studio usually writes this the first time you open `frontend/`. On Mac it is often `sdk.dir=/Users/<username>/Library/Android/sdk`.
+   - `sdk.dir`: path to your Android SDK. Android Studio usually writes this for you. If you copied the example, replace the placeholder with your SDK path, e.g. `sdk.dir=/Users/<username>/Library/Android/sdk` on Mac or `sdk.dir=C\:\\Users\\<username>\\AppData\\Local\\Android\\Sdk` on Windows.
    - `API_BASE_URL`: backend URL baked into the APK (rebuild the app after changing it).
      - **Local backend** (plain HTTP, no Caddy): `http://10.0.2.2:3000` for the emulator (`10.0.2.2` is the host machine). For a physical device on the same Wi-Fi, use `http://<your-lan-ip>:3000`.
      - **Server backend** (HTTPS through Caddy): `https://<SERVER_IP>.sslip.io`, e.g. `https://1.2.3.123.sslip.io`.
