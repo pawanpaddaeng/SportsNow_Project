@@ -28,12 +28,12 @@ export function createApp(): Express {
   app.use(publicProfileRouter());
   app.use(notificationsRouter());
 
-  //simple api to test connection health
+  // lets anyone check the server is up, without signing in
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
 
-  //standard api to route not existent endpoints
+  // any route not matched above is answered 404 Not Found
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not Found' });
   });
