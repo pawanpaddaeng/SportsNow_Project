@@ -51,6 +51,7 @@ $since = ((& $Adb shell "date '+%m-%d %H:%M:%S.000'") | Out-String).Trim()
 if (-not $since) { Die 'No device found. Start User A''s emulator first.' }
 
 Info 'Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop.'
+Info 'User B: screens don''t update by themselves. If a new friend or a declined join request doesn''t show, tap the tab at the bottom (e.g. Friends) to refresh.'
 & $Adb logcat -v raw -s "${LogTag}:I" -T $since | ForEach-Object {
     # e.g. "USER B: [B1] Open Notifications ...", shown as "B1  USER B: Open Notifications ..."
     if ($_ -match '^USER B: \[(B\d+)\] (.+)$') {

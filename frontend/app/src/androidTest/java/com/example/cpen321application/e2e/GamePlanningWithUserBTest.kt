@@ -75,7 +75,8 @@ class GamePlanningWithUserBTest {
         UserB.ask(
             "B8",
             "Accept $userA's friend request (Notifications > Friend requests). Then open the " +
-                "'Game invite' for \"$planningGame\" when it comes and send a join request"
+                "'Game invite' for \"$planningGame\" when it comes and send a join request. If the invite " +
+                "doesn't show up, click the Notifications tab again to refresh"
         )
         waitForUserB("accept $userA's friend request") { SignedInUser.isFriend(userBId) }
         inviteFriends()
@@ -83,7 +84,7 @@ class GamePlanningWithUserBTest {
         waitForUserB("ask to join \"$planningGame\"") { SignedInUser.pendingJoinRequests(gameId).isNotEmpty() }
         rejectJoinRequest()
 
-        UserB.ask("B9", "Send a join request to \"$planningGame\" again")
+        UserB.ask("B9", "Send a join request to \"$planningGame\" again through the previous game invite from notifications tab")
         waitForUserB("ask to join \"$planningGame\" again") { SignedInUser.pendingJoinRequests(gameId).isNotEmpty() }
         acceptJoinRequest()
         removePlayer()

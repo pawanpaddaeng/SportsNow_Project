@@ -52,6 +52,9 @@ private const val MESSAGE_TIMEOUT_MILLIS = 30_000L
 // how long the chat may take to reconnect once the network is back on
 private const val RECONNECT_TIMEOUT_MILLIS = 60_000L
 
+// how long one "Tap to try again" may take before the message is tapped again
+private const val RETRY_WAIT_MILLIS = 5_000L
+
 // how often the search is repeated while waiting for User B's change to show
 private const val RECHECK_MILLIS = 1_000L
 
@@ -112,7 +115,11 @@ class FriendSystemTest {
         acceptFriendRequest()
         sendFriendMessage(helloText, offlineText)
 
-        UserB.ask("B3", "Open the chat with $userA (Friends tab) and send any message")
+        UserB.ask(
+            "B3",
+            "Open the chat with $userA (Friends tab) and send any message. If $userA isn't in your friends " +
+                "yet, tap the Friends tab at the bottom to refresh the list"
+        )
         receiveFriendMessage()
         viewFriendMessages(helloText, offlineText)
         removeFriend()
@@ -277,8 +284,7 @@ class FriendSystemTest {
         setNetwork(on = true)
         waitForNetwork()
         composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { !chatIsOffline() }
-        composeRule.onNodeWithText(NOT_SENT_TEXT).performClick()
-        waitForSentMessage(offlineText)
+        tryAgainUntilSent(offlineText)
         composeRule.onAllNodes(hasText(NOT_SENT_TEXT)).assertCountEquals(0)
     }
 
@@ -430,6 +436,27 @@ class FriendSystemTest {
             composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodes(hasText("Sending...")).fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    /*  taps "Tap to try again" until the message is sent. The phone can be online before the
+        chat has really reconnected, more so through the deployed server's wss:// address, and
+        a try made too soon fails again, so it tries again every few seconds, as the user would
+     */
+    private fun tryAgainUntilSent(text: String) {
+        val deadline = System.currentTimeMillis() + RECONNECT_TIMEOUT_MILLIS
+        while (true) {
+            val notSent = composeRule.onAllNodes(hasText(NOT_SENT_TEXT))
+            if (notSent.fetchSemanticsNodes().isEmpty()) break
+            if (System.currentTimeMillis() > deadline) throw AssertionError("\"$text\" still wasn't sent after trying again")
+            notSent[0].performClick()
+            runCatching {
+                composeRule.waitUntil(RETRY_WAIT_MILLIS) {
+                    composeRule.onAllNodes(hasText(NOT_SENT_TEXT)).fetchSemanticsNodes().isEmpty() &&
+                        composeRule.onAllNodes(hasText("Sending...")).fetchSemanticsNodes().isEmpty()
+                }
+            }
+        }
+        waitForSentMessage(text)
     }
 
     // the chat shows it lost its connection: reconnecting, or the messages couldn't load

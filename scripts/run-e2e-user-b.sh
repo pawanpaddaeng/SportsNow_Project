@@ -46,6 +46,7 @@ SINCE="$("$ADB" shell "date '+%m-%d %H:%M:%S.000'" </dev/null | tr -d '\r')"
 [ -n "$SINCE" ] || die "No device found. Start User A's emulator first."
 
 info "Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop."
+info "User B: screens don't update by themselves. If a new friend or a declined join request doesn't show, tap the tab at the bottom (e.g. Friends) to refresh."
 "$ADB" logcat -v raw -s "$LOG_TAG:I" -T "$SINCE" | while IFS= read -r line; do
   line="${line%$'\r'}"
   # e.g. "USER B: [B1] Open Notifications ...", shown as "B1  USER B: Open Notifications ..."
