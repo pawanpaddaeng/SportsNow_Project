@@ -18,3 +18,6 @@ val SportsOnSurfaceVariant = Color(0xFF444851)
 
 // games happening right now
 val SportsLive = Color(0xFF2E7D32)
+
+// the red place pin shown next to a game's location and on the location picker
+val SportsPin = Color(0xFFD93025)

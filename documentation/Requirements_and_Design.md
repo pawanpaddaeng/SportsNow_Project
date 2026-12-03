@@ -4,6 +4,7 @@
 
 | **Change Date**   | **Modified Sections** | **Rationale** |
 | ----------------- | --------------------- | ------------- |
+| Dec 2, 2026 | 4.3 | The Android Geocoder interface is now the listener version of `getFromLocation`, added in Android 13. The app no longer uses the older blocking version, which Android deprecated, so on Android 12 and older a picked spot is shown as "Dropped pin" with its coordinates, as in Create Game's failure scenario 6a. |
 | Nov 29, 2026 | 3.4, 4.1 | Following CP3 and peer review feedback, a player who leaves a game after it starts can no longer avoid a no-show or ratings. Completing a game now records attendance for anyone who left after the start as well as the players still in it, and `GET /api/games/{gameId}` gives the organiser those players (`left_players`). They are always recorded as no-shows, and the Mark as Completed dialog lists them as having left, without a tick box. Leave Game in 3.4 now says what leaving after the start does. |
 | Nov 25, 2026 | 3.1, 4.1 | Game chat messages now send a push notification to the game's players and organiser who don't have the chat open, as Feature 2 and Receive Message already said; before, only friend chats did. Tapping it opens the game's chat. The `send_message` interface in 4.1 now says so. Each badge on the user's own profile now shows a short line saying how to earn it, so players know what to do for the ones they don't have yet. |
 | Nov 18, 2026 | 3.5 (Use Case 3) | Failure scenarios 6a and 7a of Create Game now match the app. When no address is found (6a), the location is shown as "Dropped pin" with its coordinates, and the Game Organiser can confirm it or move the pin. When a compulsory field or the location is missing (7a), the fields are marked with \* and "Create game" stays disabled until they are filled in, so no error message is needed. |
@@ -442,7 +443,7 @@ On the app, tapping a notification, on the Notifications screen or as a push, op
 4. **Android Geocoder** 
     - **Purpose**: Turns the spot the user picks on the map into a place name and address.
     - **Rationale**: We chose it over the Google Geocoding web API because it is built into Android and needs no extra API key or billing.
-    - **Interface**: `List<Address> Geocoder.getFromLocation(double latitude, double longitude, int maxResults)`, which returns the addresses nearest a point.
+    - **Interface**: `void Geocoder.getFromLocation(double latitude, double longitude, int maxResults, Geocoder.GeocodeListener listener)`, which passes the addresses nearest a point to `listener.onGeocode`, or calls `listener.onError` if it can't find any. It exists from Android 13; on older versions the app shows the spot as "Dropped pin" with its coordinates.
 5. **Android Location (LocationManager)** 
     - **Purpose**: Gives the phone's current location once when Discover Game opens, so the app can search for games nearby.
     - **Rationale**: We chose it over Google Play services' fused location client because it is built into Android and needs no extra library, and Android 12+ still offers a fused provider through it.

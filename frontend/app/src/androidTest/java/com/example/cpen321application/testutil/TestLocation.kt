@@ -1,7 +1,6 @@
 package com.example.cpen321application.testutil
 
 import android.Manifest
-import android.location.Criteria
 import android.location.Location
 import android.location.LocationManager
 import android.location.provider.ProviderProperties
@@ -111,19 +110,16 @@ class TestLocation(private val device: UiDevice) {
         setLocationEnabled(true)
     }
 
-    // a provider that needs no network or satellites and reports precise locations
+    /*  a provider that needs no network or satellites and reports precise locations. The E2E
+        tests run on Android 13 or newer (Testing.md, "Running the Tests"), which has
+        ProviderProperties, so there's no fallback for older versions
+     */
     private fun addTestProvider(provider: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val properties = ProviderProperties.Builder()
-                .setPowerUsage(ProviderProperties.POWER_USAGE_LOW)
-                .setAccuracy(ProviderProperties.ACCURACY_FINE)
-                .build()
-            manager.addTestProvider(provider, properties)
-        } else {
-            manager.addTestProvider(
-                provider, false, false, false, false, true, true, true,
-                Criteria.POWER_LOW, Criteria.ACCURACY_FINE
-            )
-        }
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "The E2E tests need an emulator with Android 12 or newer" }
+        val properties = ProviderProperties.Builder()
+            .setPowerUsage(ProviderProperties.POWER_USAGE_LOW)
+            .setAccuracy(ProviderProperties.ACCURACY_FINE)
+            .build()
+        manager.addTestProvider(provider, properties)
     }
 }

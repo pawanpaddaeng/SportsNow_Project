@@ -46,6 +46,7 @@ import com.example.cpen321application.ui.components.cardBackground
 import com.example.cpen321application.ui.theme.SportsOnSurface
 import com.example.cpen321application.ui.theme.SportsOnSurfaceVariant
 import com.example.cpen321application.ui.theme.SportsOutline
+import com.example.cpen321application.ui.theme.SportsPin
 import com.example.cpen321application.ui.theme.SportsPrimary
 import com.example.cpen321application.ui.theme.SportsSurfaceContainer
 import java.time.Instant
@@ -76,7 +77,7 @@ internal fun LocationField(location: GameLocation?, onClick: () -> Unit) {
                 Icon(
                     imageVector = Icons.Filled.Place,
                     contentDescription = null,
-                    tint = Color(0xFFD93025)
+                    tint = SportsPin
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

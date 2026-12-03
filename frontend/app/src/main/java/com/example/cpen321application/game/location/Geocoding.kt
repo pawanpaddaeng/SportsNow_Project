@@ -7,9 +7,7 @@ import android.os.Build
 import android.util.Log
 import com.example.cpen321application.game.model.GameLocation
 import com.google.android.gms.maps.model.LatLng
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import kotlin.coroutines.resume
 
@@ -30,27 +28,24 @@ suspend fun describePoint(context: Context, point: LatLng): GameLocation {
     )
 }
 
+/*  the address at point, or null if none is found. Uses the geocoder's listener call, added in
+    Android 13. Before that the only call is the blocking one, deprecated since, so older
+    versions get no address and describePoint falls back to the coordinates
+ */
 private suspend fun reverseGeocode(context: Context, point: LatLng): Address? {
-    if (!Geocoder.isPresent()) return null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !Geocoder.isPresent()) return null
     val geocoder = Geocoder(context)
     return try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            suspendCancellableCoroutine { continuation ->
-                geocoder.getFromLocation(point.latitude, point.longitude, 1, object : Geocoder.GeocodeListener {
-                    override fun onGeocode(addresses: MutableList<Address>) {
-                        continuation.resume(addresses.firstOrNull())
-                    }
+        suspendCancellableCoroutine { continuation ->
+            geocoder.getFromLocation(point.latitude, point.longitude, 1, object : Geocoder.GeocodeListener {
+                override fun onGeocode(addresses: MutableList<Address>) {
+                    continuation.resume(addresses.firstOrNull())
+                }
 
-                    override fun onError(errorMessage: String?) {
-                        continuation.resume(null)
-                    }
-                })
-            }
-        } else {
-            // the only geocoding call before Android 13, deprecated since then. Its warning is accepted
-            withContext(Dispatchers.IO) {
-                geocoder.getFromLocation(point.latitude, point.longitude, 1)?.firstOrNull()
-            }
+                override fun onError(errorMessage: String?) {
+                    continuation.resume(null)
+                }
+            })
         }
     } catch (e: IOException) {
         // the geocoder service couldn't be reached

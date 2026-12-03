@@ -38,6 +38,7 @@ import com.example.cpen321application.game.model.GameLocation
 import com.example.cpen321application.ui.theme.SportsOnSurface
 import com.example.cpen321application.ui.theme.SportsOnSurfaceVariant
 import com.example.cpen321application.ui.theme.SportsOutlineVariant
+import com.example.cpen321application.ui.theme.SportsPin
 import com.example.cpen321application.ui.theme.SportsPrimary
 import com.google.android.libraries.places.api.model.AutocompletePrediction
 import com.google.maps.android.compose.CameraPositionState
@@ -74,7 +75,7 @@ internal fun CenterPin(modifier: Modifier) {
     Icon(
         imageVector = Icons.Filled.Place,
         contentDescription = null,
-        tint = Color(0xFFD93025),
+        tint = SportsPin,
         modifier = modifier
             .offset(y = (MAP_TOP_PADDING - MAP_BOTTOM_PADDING) / 2 - PIN_SIZE / 2)
             .size(PIN_SIZE)
@@ -173,7 +174,7 @@ private fun SuggestionRow(prediction: AutocompletePrediction, onClick: () -> Uni
         Icon(
             imageVector = Icons.Filled.Place,
             contentDescription = null,
-            tint = Color(0xFFD93025),
+            tint = SportsPin,
             modifier = Modifier.size(20.dp)
         )
         Column {
