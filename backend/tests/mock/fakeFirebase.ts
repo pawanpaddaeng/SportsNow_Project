@@ -10,7 +10,7 @@ export const fakeFirebase = {
   // the Firebase apps started so far, initializeApp adds one
   apps: [] as unknown[],
   initializeApp: jest.fn(),
-  sendEachForMulticast: jest.fn(),
+  sendEachForMulticast: jest.fn<Promise<unknown>, [unknown]>(),
   reset(): void {
     this.apps = [];
     this.initializeApp.mockReset();
@@ -32,5 +32,5 @@ export function applicationDefault(): string {
 }
 
 export function getMessaging(): { sendEachForMulticast: (message: unknown) => unknown } {
-  return { sendEachForMulticast: (message: unknown) => fakeFirebase.sendEachForMulticast(message) };
+  return { sendEachForMulticast: (message: unknown): unknown => fakeFirebase.sendEachForMulticast(message) as unknown };
 }

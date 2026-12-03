@@ -1,9 +1,11 @@
-/*  the value at index in a row of the table. Every index editDistance reads is inside its row:
-    the only read that could fall outside, beforePrevious at j - 2, is behind a swap check that
-    can't pass before the second letter of both words
+/*  the value at index in a row of the table, or Infinity outside the row, which never wins a
+    Math.min. Every index editDistance reads is inside its row: the only read that could fall
+    outside, beforePrevious at j - 2, is behind a swap check that can't pass before the second
+    letter of both words. Read through slice and reduce so there's no type assertion and no
+    fallback branch that tests can't reach
  */
 function cell(row: number[], index: number): number {
-  return row[index] as number;
+  return row.slice(index, index + 1).reduce((_outside, value) => value, Number.POSITIVE_INFINITY);
 }
 
 /*  how many single letter changes turn a into b, swapping two neighbouring letters counts
