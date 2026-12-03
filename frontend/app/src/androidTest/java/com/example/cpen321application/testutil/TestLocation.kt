@@ -25,14 +25,17 @@ private const val RECHECK_MILLIS = 100L
 // latitude and longitude of a fake phone location, in degrees
 data class TestPoint(val latitude: Double, val longitude: Double)
 
-/*  the fake phone locations the game E2E tests use, and save their test games around (gameSql),
-    in open ocean so no real game is within Discover's 50 km. The two spots are about 111 km
-    apart, so the games near one don't show at the other
+/*  where User B creates their games for the game discovery tests: they pick it on the map by
+    searching for BEA_PLACE_SEARCH, and User A's phone is set there, at UBC's Vancouver campus.
+    Other games may be near it on a shared back end, so the tests don't assume there are none
  */
-val DISCOVER_SPOT = TestPoint(latitude = 45.0, longitude = -135.0)
+const val BEA_PLACE_SEARCH = "UBC"
+val BEA_GAMES_SPOT = TestPoint(latitude = 49.2606, longitude = -123.2460)
+
+// where User A's own test games are made, in open ocean so no real game is within Discover's 50 km
 val GAMES_SPOT = TestPoint(latitude = 46.0, longitude = -135.0)
 
-// about 390 km from both spots, so no test game is near it
+// in open ocean, about 390 km from GAMES_SPOT and far from Tofino, so no game is near it
 val NO_GAMES_SPOT = TestPoint(latitude = 45.0, longitude = -130.0)
 
 /*  sets the phone's location in the E2E tests. The app reads the location from Android's

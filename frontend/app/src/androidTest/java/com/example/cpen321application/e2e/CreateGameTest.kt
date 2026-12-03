@@ -24,10 +24,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.testutil.GAMES_SPOT
-import com.example.cpen321application.testutil.TestDataCleanup
-import com.example.cpen321application.testutil.TestDataRule
+import com.example.cpen321application.testutil.SignedInUser
+import com.example.cpen321application.testutil.TEST_GAME_PREFIX
+import com.example.cpen321application.testutil.UserASetupRule
 import com.example.cpen321application.testutil.expectToast
-import com.example.cpen321application.testutil.gameSql
+import com.example.cpen321application.testutil.newRunId
 import com.example.cpen321application.testutil.openTab
 import com.example.cpen321application.testutil.scrollTo
 import com.example.cpen321application.testutil.waitAndScrollTo
@@ -35,29 +36,12 @@ import com.example.cpen321application.testutil.waitForNode
 import com.example.cpen321application.testutil.waitForText
 import org.junit.After
 import org.junit.Before
-import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-
-// the game SEED_SQL saves for User A, shown once Home has loaded
-private const val ORGANIZED_GAME = "E2E Organized"
-
-/*  removes everything the game tests save: deleting the test users (Google ids starting
-    "e2e-test-") also deletes their games, with the games' players, chats, messages and join
-    requests (ON DELETE CASCADE), and User A's games whose titles start with "E2E " go too,
-    including the ones these tests make
- */
-private const val CLEANUP_SQL = """
-DELETE FROM users WHERE google_id LIKE 'e2e-test-%';
-DELETE FROM games WHERE organizer_id = @a AND title LIKE 'E2E %';
-"""
-
-// "E2E Organized", organized by User A, which the tests only use to know Home has loaded
-private val SEED_SQL = gameSql("organized", "@a", ORGANIZED_GAME, "tennis", GAMES_SPOT, metresNorth = 700, daysAhead = 1)
 
 // how long the phone may take to look up the address of the place under the pin
 private const val ADDRESS_TIMEOUT_MILLIS = 30_000L
@@ -79,12 +63,11 @@ private val DATE_INPUT_FORMAT = DateTimeFormatter.ofPattern("MMddyyyy")
     address for a spot is up to Google, and offline it retries for about 25 seconds first.
 
     Before the tests:
-      - User A is signed in and the app shows its main screen, using the local backend.
-      - scripts/run-e2e-user-b runs in a second terminal, to run the SQL above.
-      - Each test removes what an earlier test left (CLEANUP_SQL) and saves "E2E Organized"
-        (SEED_SQL) before the app starts, with TestDataRule, and TestDataCleanup removes it after
-        the last test. Each game a test makes gets a new title starting with "E2E ", which
-        CLEANUP_SQL also removes.
+      - User A is signed in and the app shows its main screen.
+      - Before the app starts, User A's own API call creates "E2E Organized <run>", organized by
+        User A, which the tests only use to know Home has loaded. After each test, User A's test
+        games, including the ones the test made (titles starting "E2E "), are cancelled, so they
+        don't pile up on a shared back end.
       - The emulator is a Google Play or Google APIs image, which can look up addresses, with
         its language set to English (United States).
       - Each test gives the app location permission, which the map asks for when it opens.
@@ -92,19 +75,18 @@ private val DATE_INPUT_FORMAT = DateTimeFormatter.ofPattern("MMddyyyy")
 @RunWith(AndroidJUnit4::class)
 class CreateGameTest {
 
-    // saves the test's data before the app starts, so Home shows it
+    // a title no earlier run used, so an earlier run's game can't be mistaken for it
+    private val organizedGame = "${TEST_GAME_PREFIX}Organized ${newRunId()}"
+
+    // creates the game before the app starts, so Home shows it, and cancels the test games after
     @get:Rule(order = 0)
-    val testData = TestDataRule(SEED_SQL, CLEANUP_SQL)
+    val userASetup = UserASetupRule(
+        setup = { SignedInUser.createGame(organizedGame, "tennis", GAMES_SPOT, daysAhead = 1) },
+        cleanup = { SignedInUser.cancelTestGames() }
+    )
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
-
-    companion object {
-        // removes the test data once, after the last test
-        @ClassRule
-        @JvmField
-        val testDataCleanup = TestDataCleanup(CLEANUP_SQL)
-    }
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
@@ -258,7 +240,7 @@ class CreateGameTest {
     private fun openCreateGame() {
         val organizeButton = hasText("Organize a new game") and hasClickAction()
         composeRule.openTab("Home")
-        composeRule.waitAndScrollTo(homeCard(ORGANIZED_GAME))
+        composeRule.waitAndScrollTo(homeCard(organizedGame))
         composeRule.scrollTo(organizeButton)
         composeRule.onNode(organizeButton).performClick()
         composeRule.waitForText("Sport *")
