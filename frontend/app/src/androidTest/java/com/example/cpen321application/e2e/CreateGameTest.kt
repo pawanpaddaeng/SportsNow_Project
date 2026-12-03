@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2eseeded
+package com.example.cpen321application.e2e
 
 import android.Manifest
 import android.net.ConnectivityManager
@@ -23,7 +23,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.testutil.GAMES_SPOT
+import com.example.cpen321application.testutil.SignedInUser
+import com.example.cpen321application.testutil.TEST_GAME_PREFIX
+import com.example.cpen321application.testutil.UserASetupRule
 import com.example.cpen321application.testutil.expectToast
+import com.example.cpen321application.testutil.newRunId
 import com.example.cpen321application.testutil.openTab
 import com.example.cpen321application.testutil.scrollTo
 import com.example.cpen321application.testutil.waitAndScrollTo
@@ -38,9 +43,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-// the game backend/tests/e2e/seedGameDiscovery.ts saves for User A, shown once Home has loaded
-private const val ORGANIZED_GAME = "E2E Organized"
-
 // how long the phone may take to look up the address of the place under the pin
 private const val ADDRESS_TIMEOUT_MILLIS = 30_000L
 
@@ -50,20 +52,22 @@ private const val RECONNECT_TIMEOUT_MILLIS = 30_000L
 // the games these tests make start in 3 days, at 6:00 PM, the time picker's default
 private const val DAYS_AHEAD = 3L
 
-// where the map starts (UBC), as the app shows it when it finds no address there
-private const val MAP_START_COORDINATES = "49.26060, -123.24600"
-
 // the date picker's text input, digits only, with the emulator's language English (United States)
 private val DATE_INPUT_FORMAT = DateTimeFormatter.ofPattern("MMddyyyy")
 
 /*  E2E tests for Use Case 3: Create Game (Requirements and Design, section 3.5), use case 17
-    in section 3.4. 4a and 8b can't be tested end to end, see Testing.md section 4.2.
+    in section 3.4. 4a and 8b can't be tested end to end, see Testing.md section 4.2: the map
+    shows "Search unavailable" (4a1) only when Google's Places client can't be made, i.e. the
+    Maps API key is missing or rejected, not when the network is off. 6a (the Map API can't
+    determine an address) would need the Map API mocked: whether Google's geocoder finds an
+    address for a spot is up to Google, and offline it retries for about 25 seconds first.
 
     Before the tests:
       - User A is signed in and the app shows its main screen.
-      - backend/tests/e2e/seedGameDiscovery.ts was run (Testing.md section 4.2), which saved
-        "E2E Organized" for User A. The tests only use it to know Home has loaded. Each game
-        they make gets a new title starting with "E2E ", which the next seed removes.
+      - Before the app starts, User A's own API call creates "E2E Organized <run>", organized by
+        User A, which the tests only use to know Home has loaded. After each test, User A's test
+        games, including the ones the test made (titles starting "E2E "), are cancelled, so they
+        don't pile up on a shared back end.
       - The emulator is a Google Play or Google APIs image, which can look up addresses, with
         its language set to English (United States).
       - Each test gives the app location permission, which the map asks for when it opens.
@@ -71,7 +75,17 @@ private val DATE_INPUT_FORMAT = DateTimeFormatter.ofPattern("MMddyyyy")
 @RunWith(AndroidJUnit4::class)
 class CreateGameTest {
 
-    @get:Rule
+    // a title no earlier run used, so an earlier run's game can't be mistaken for it
+    private val organizedGame = "${TEST_GAME_PREFIX}Organized ${newRunId()}"
+
+    // creates the game before the app starts, so Home shows it, and cancels the test games after
+    @get:Rule(order = 0)
+    val userASetup = UserASetupRule(
+        setup = { SignedInUser.createGame(organizedGame, "tennis", GAMES_SPOT, daysAhead = 1) },
+        cleanup = { SignedInUser.cancelTestGames() }
+    )
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -135,27 +149,6 @@ class CreateGameTest {
         // the game is on Home, with the 11 players allowed
         composeRule.waitAndScrollTo(homeCard(title) and hasText("1/11"))
         composeRule.onNode(homeCard(title) and hasText("1/11")).assertIsDisplayed()
-    }
-
-    // failure scenario 6a: the Map API cannot determine an address
-    @Test
-    fun createGame_noAddress_usesDroppedPin() {
-        openCreateGame()
-        fillInDetails(newGameTitle("E2E No Address"), LocalDate.now().plusDays(DAYS_AHEAD))
-
-        // 6a. The Map API cannot determine an address for the selected location. The phone looks
-        //     up addresses over the network, so in airplane mode it finds none
-        setAirplaneMode(true)
-        composeRule.onNodeWithText("Choose a location").performScrollTo().performClick()
-
-        // 6a1. System shows the location as "Dropped pin", with its coordinates in place of the
-        //      address. The Game Organiser can confirm it or move the pin to another spot
-        composeRule.waitForText("Dropped pin", ADDRESS_TIMEOUT_MILLIS)
-        composeRule.onNodeWithText(MAP_START_COORDINATES).assertIsDisplayed()
-        composeRule.onNode(confirmLocationButton).assertIsEnabled().performClick()
-        composeRule.waitForText("Change")
-        composeRule.onNodeWithText("Dropped pin").performScrollTo().assertIsDisplayed()
-        composeRule.onNode(createButton).performScrollTo().assertIsEnabled()
     }
 
     // failure scenario 7a: a compulsory field or the location is missing
@@ -247,7 +240,7 @@ class CreateGameTest {
     private fun openCreateGame() {
         val organizeButton = hasText("Organize a new game") and hasClickAction()
         composeRule.openTab("Home")
-        composeRule.waitAndScrollTo(homeCard(ORGANIZED_GAME))
+        composeRule.waitAndScrollTo(homeCard(organizedGame))
         composeRule.scrollTo(organizeButton)
         composeRule.onNode(organizeButton).performClick()
         composeRule.waitForText("Sport *")
@@ -302,13 +295,14 @@ class CreateGameTest {
         composeRule.waitForIdle()
     }
 
-    // airplane mode cuts the phone off from the server. Turning it off waits until it reconnects
+    /*  airplane mode cuts the phone off from the server. The command returns before the network
+        has gone down or come back, so this waits until it has, or a request made straight after
+        would still get through
+     */
     private fun setAirplaneMode(enabled: Boolean) {
         device.executeShellCommand("cmd connectivity airplane-mode ${if (enabled) "enable" else "disable"}")
-        if (!enabled) {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val connectivity = context.getSystemService(ConnectivityManager::class.java)
-            composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { connectivity.activeNetwork != null }
-        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        composeRule.waitUntil(RECONNECT_TIMEOUT_MILLIS) { (connectivity.activeNetwork == null) == enabled }
     }
 }

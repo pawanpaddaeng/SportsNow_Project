@@ -1,14 +1,15 @@
 #!/usr/bin/env pwsh
 <#
-Shows the manual tester what User B has to do during the frontend E2E tests.
+The frontend E2E tests' helper, run in a second terminal while scripts\run-frontend-e2e-tests.ps1
+runs. It shows the manual tester what User B has to do: each time a test on User A's emulator
+needs User B, a line starting with "USER B:" is shown here. Do that step on User B's device.
+There is nothing to press here: the test sees what User B did through User A's account and
+carries on by itself.
 
-Run it in a second terminal before or while scripts\run-frontend-e2e-tests.ps1 runs.
-Each time a test needs User B, one line starting with "USER B:" is shown. Do that step
-on User B's device, then press Enter here: the test on User A's emulator carries on.
-Stop it with Ctrl+C once the tests have finished.
+Start it before the tests, from any folder, and stop it with Ctrl+C once they have finished.
 
 If User B's emulator is also connected to adb, set ANDROID_SERIAL to User A's emulator
-first, as for the tests (see Testing.md, "Running the tests on User A's device only").
+first, as for the tests (see Testing.md, "Running the tests").
 
 Usage: .\scripts\run-e2e-user-b.ps1
 #>
@@ -19,10 +20,8 @@ $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..')).Path
 $LocalProperties = Join-Path $Root 'frontend\local.properties'
 
-# must match LOG_TAG, USER_B_DONE_FILE and USER_B_DONE in the E2E tests
-$LogTag = 'FriendSystemTest'
-$DoneFile = '/data/local/tmp/e2e-user-b-done'
-$Done = 'done'
+# must match E2E_LOG_TAG in the E2E tests (testutil/E2eHelper.kt)
+$LogTag = 'E2ETest'
 
 function Info($msg) { Write-Host "==> $msg" -ForegroundColor Blue }
 function Die($msg)  { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
@@ -51,13 +50,13 @@ $Adb = Find-Adb
 $since = ((& $Adb shell "date '+%m-%d %H:%M:%S.000'") | Out-String).Trim()
 if (-not $since) { Die 'No device found. Start User A''s emulator first.' }
 
-Info 'Waiting for User B steps. Keep this open while the E2E tests run, Ctrl+C to stop.'
+Info 'Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop.'
+Info 'User B: screens don''t update by themselves. If a new friend or a declined join request doesn''t show, tap the tab at the bottom (e.g. Friends) to refresh.'
 & $Adb logcat -v raw -s "${LogTag}:I" -T $since | ForEach-Object {
-    if ($_ -match '^USER B: (.+)$') {
+    # e.g. "USER B: [B1] Open Notifications ...", shown as "B1  USER B: Open Notifications ..."
+    if ($_ -match '^USER B: \[(B\d+)\] (.+)$') {
         Write-Host ''
-        Write-Host "USER B: $($Matches[1])" -ForegroundColor Yellow
-        [void](Read-Host 'Press Enter when done')
-        & $Adb shell "echo $Done > $DoneFile"
-        Info 'Sent, the test carries on.'
+        Write-Host "$($Matches[1])  USER B: $($Matches[2])" -ForegroundColor Yellow
+        Write-Host "`a" -NoNewline
     }
 }

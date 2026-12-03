@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 #
-# Shows the manual tester what User B has to do during the frontend E2E tests.
+# The frontend E2E tests' helper, run in a second terminal while
+# scripts/run-frontend-e2e-tests.sh runs. It shows the manual tester what User B has to do:
+# each time a test on User A's emulator needs User B, a line starting with "USER B:" is shown
+# here. Do that step on User B's device. There is nothing to press here: the test sees what
+# User B did through User A's account and carries on by itself.
 #
-# Run it in a second terminal before or while scripts/run-frontend-e2e-tests.sh runs.
-# Each time a test needs User B, one line starting with "USER B:" is shown. Do that step
-# on User B's device, then press Enter here: the test on User A's emulator carries on.
-# Stop it with Ctrl+C once the tests have finished.
+# Start it before the tests, from any folder, and stop it with Ctrl+C once they have finished.
 #
 # If User B's emulator is also connected to adb, set ANDROID_SERIAL to User A's emulator
-# first, as for the tests (see Testing.md, "Running the tests on User A's device only").
+# first, as for the tests (see Testing.md, "Running the tests").
 #
 # Usage: ./scripts/run-e2e-user-b.sh
 
@@ -17,10 +18,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCAL_PROPERTIES="$ROOT/frontend/local.properties"
 
-# must match LOG_TAG, USER_B_DONE_FILE and USER_B_DONE in the E2E tests
-LOG_TAG="FriendSystemTest"
-DONE_FILE="/data/local/tmp/e2e-user-b-done"
-DONE="done"
+# must match E2E_LOG_TAG in the E2E tests (testutil/E2eHelper.kt)
+LOG_TAG="E2ETest"
 
 info() { printf '\033[34m==> %s\033[0m\n' "$1"; }
 die()  { printf '\033[31mERROR: %s\033[0m\n' "$1"; exit 1; }
@@ -46,16 +45,12 @@ ADB="$(find_adb)"
 SINCE="$("$ADB" shell "date '+%m-%d %H:%M:%S.000'" </dev/null | tr -d '\r')"
 [ -n "$SINCE" ] || die "No device found. Start User A's emulator first."
 
-info "Waiting for User B steps. Keep this open while the E2E tests run, Ctrl+C to stop."
+info "Waiting for the E2E tests. Keep this open while they run, Ctrl+C to stop."
+info "User B: screens don't update by themselves. If a new friend or a declined join request doesn't show, tap the tab at the bottom (e.g. Friends) to refresh."
 "$ADB" logcat -v raw -s "$LOG_TAG:I" -T "$SINCE" | while IFS= read -r line; do
   line="${line%$'\r'}"
-  case "$line" in
-    "USER B: "*)
-      printf '\n\033[33m%s\033[0m\n' "$line"
-      # the pipe is this loop's input, so Enter is read from the terminal
-      read -r -p "Press Enter when done" _ </dev/tty
-      "$ADB" shell "echo $DONE > $DONE_FILE" </dev/null
-      info "Sent, the test carries on."
-      ;;
-  esac
+  # e.g. "USER B: [B1] Open Notifications ...", shown as "B1  USER B: Open Notifications ..."
+  if [[ "$line" =~ ^USER\ B:\ \[(B[0-9]+)\]\ (.+)$ ]]; then
+    printf '\n\033[33m%s  USER B: %s\033[0m\a\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  fi
 done
