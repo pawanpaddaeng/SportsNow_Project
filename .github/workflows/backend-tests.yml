@@ -1,7 +1,9 @@
 # Runs the back-end interface tests (tests with mocks, without mocks, then both together)
 # with scripts/run-backend-interface-tests.sh, against a fresh MySQL database, and keeps the
-# coverage reports. Runs on pushes to main and on pull requests that change the back end,
-# and by hand from the Actions tab ("Run workflow").
+# coverage reports. A second job runs the back-end NFR tests (backend/tests/nfr/) with
+# scripts/run-backend-nfr-tests.sh, at the same time, against its own fresh database.
+# Runs on pushes to main and on pull requests that change the back end, and by hand from
+# the Actions tab ("Run workflow").
 #
 # The front-end E2E tests aren't run here: they need an emulator signed in with a Google
 # account and a manual tester acting as User B (see Testing.md section 4).
@@ -15,12 +17,14 @@ on:
       - 'backend/**'
       - 'mysql/**'
       - 'scripts/run-backend-interface-tests.sh'
+      - 'scripts/run-backend-nfr-tests.sh'
       - '.github/workflows/backend-tests.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'mysql/**'
       - 'scripts/run-backend-interface-tests.sh'
+      - 'scripts/run-backend-nfr-tests.sh'
       - '.github/workflows/backend-tests.yml'
   workflow_dispatch:
 
@@ -95,3 +99,56 @@ jobs:
           name: backend-coverage
           path: backend/coverage/
           if-no-files-found: ignore
+
+  # the NFR tests (Security and Chat Responsiveness), on their own database so they can
+  # run alongside the interface tests
+  nfr-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: test_db
+          MYSQL_USER: test_user
+          MYSQL_PASSWORD: test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: '3306'
+      MYSQL_USER: test_user
+      MYSQL_PASSWORD: test_password
+      MYSQL_DATABASE: test_db
+      JWT_SECRET: ci-test-jwt-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Create the tables
+        run: |
+          for file in mysql/init/*.sql; do
+            echo "Running $file"
+            mysql -h 127.0.0.1 -P 3306 -u root -proot test_db < "$file"
+          done
+
+      - name: Install back-end packages
+        run: npm ci
+        working-directory: backend
+
+      - name: Run NFR tests
+        run: bash scripts/run-backend-nfr-tests.sh
