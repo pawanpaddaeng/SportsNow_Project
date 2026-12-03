@@ -37,6 +37,7 @@
 | Dec 1, 2026 | 4.1, 4.2 | The Friend System tests now save their own test data straight to the database, with the SQL kept in `FriendSystemTest.kt`: before each test it saves five test users (Sasha Seeker, Riley Recipient, Dana Asker, Avery Asker and Charlie Chatter) with the requests, friendship and messages the tests need, and removes them after it. `scripts/run-e2e-user-b` runs that SQL in the MySQL container when a test asks, so it must be started before the tests. There is now one test per use case, `test1SearchUsers` to `test9ReceiveFriendMessage`, and only `test9ReceiveFriendMessage` needs User B, for one live message while User A has the chat open. The push notification checks (Receive Friend Message with the chat closed, and the other user being notified in Send and Accept Friend Request) are no longer in the front-end tests; the back-end tests check those notifications are sent. The run steps now start with a cold boot of both emulators, since an emulator restored from a saved state kept a chat connection that no longer reached the back end. Added "Test data for the Friend System tests" to section 4.2. |
 | Dec 2, 2026 | 2.2, 4.1, 4.2 | The Friend System tests no longer need User B or a second emulator. `test9ReceiveFriendMessage` now sends Charlie Chatter's live message itself, over the server's chat WebSocket, with a token `scripts/run-e2e-user-b` makes in the backend container using the new `backend/tests/e2e/makeTestToken.ts`. The run steps in 4.2.3 now need only User A's emulator, the helper and the provided script, and say what Terminal 2 prints during the run. The tests also stop early, with the command to run, when the helper isn't running, and stop straight away when the app doesn't use the local back end. Section 4.2.2 now says only `GameChatTest`'s Receive Message test needs User B. |
 | Dec 2, 2026 | 2.1.3, 2.2, 4.1, 4.2 | All front-end E2E tests are now in `e2e/` and run with `scripts/run-frontend-e2e-tests`, with no manual tester or second device. Each game test class, like `FriendSystemTest`, keeps the SQL that saves and removes its data in its own file, which `scripts/run-e2e-user-b` runs, so `backend/tests/e2e/seedGameDiscovery.ts`, the organizer token argument and the hand-run seeded test steps are no longer used; `TestOrganizer` gets the organizer's token from the helper. Each test's data is saved before the app starts, and removed once after each test class's last test. `GameChatTest` keeps only what is particular to a game's chat, a live message from the organizer and a sent message reaching the organizer, in one test; `FriendSystemTest` covers View Messages and Use Case 1's 5a and 6a. The friend tests are combined into three (`test1SearchAndSendFriendRequest`, `test2AnswerFriendRequests`, `test3ChatWithFriend`) and My Games into one (`myGames_viewUpcomingGamesThenLeaveOne`), each running use cases that follow on from each other in the app. `createGame_noAddress_usesDroppedPin` is removed: Create Game 6a needs the Map API mocked. Discover Game's 2a test ends once 2a1 is checked. Removed "Setting Up User B's Emulator" and "Cleaning Up Docker"; section 4.2 is renumbered: Running the Tests is 4.2.2, Test Data 4.2.3 and Use Cases 4.2.4. |
+| Dec 2, 2026 | 4.1, 4.2 | The front-end E2E tests no longer change the back end directly, so they run against any back end, the local one or the deployed one. Each test sets up and cleans up its data through the back end's API as User A, with the token the app saved at sign in: User A's test games are made before the app starts and cancelled after the test, and User A's friendship with User B is reset. The other users are no longer saved test users: User B is again the manual tester's "Bea Tester" account on a second device, who does 9 steps, tagged B1 to B9 (and B0, only after a run that stopped part way). `scripts/run-e2e-user-b` no longer runs SQL or makes tokens: it only shows User B's steps with their tags, and the tests wait until each step shows on User A's side, with nothing to press. `FriendSystemTest` is now one test. `GamePlanningTest` keeps Edit and Cancel Game, and the new `GamePlanningWithUserBTest` runs Invite Friends, Reject Join Request, Accept Join Request and Remove Player with User B. `DiscoverGameTest`, `JoinGameTest`, `MyGamesTest` and `GameChatTest` are replaced by `GameDiscoveryTest`, where User B organizes the game at UBC. Join Game 4b is no longer tested, since a game can only start by waiting for its start time. `backend/tests/e2e/makeTestToken.ts` and `TestOrganizer` are removed. Added "Setting Up User B" and "User B's Steps"; section 4.2 is renumbered. |
 
 ---
 
@@ -880,27 +881,26 @@ The front-end E2E tests don't run in GitHub Actions, since they need an emulator
 
 ### 4.1. Location in Git of Front-end Test Suite:
 
-`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` holds every front-end E2E test, and `scripts/run-frontend-e2e-tests` runs them all. How to run them is in [Running the Tests](#422-running-the-tests).
+`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` holds every front-end E2E test, and `scripts/run-frontend-e2e-tests` runs them all. How to run them is in [Running the Tests](#423-running-the-tests).
 
-| **Feature** | **Test file** |
-| ----------- | ------------- |
-| Game Planning | [`CreateGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CreateGameTest.kt), [`GamePlanningTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GamePlanningTest.kt) |
-| Game Discovery | [`DiscoverGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/DiscoverGameTest.kt), [`JoinGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/JoinGameTest.kt), [`MyGamesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/MyGamesTest.kt) |
-| Chat (game chat) | [`GameChatTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GameChatTest.kt) |
-| Friend System | [`FriendSystemTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/FriendSystemTest.kt) |
+| **Feature** | **Test file** | **User B's steps** |
+| ----------- | ------------- | ------------------ |
+| Friend System | [`FriendSystemTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/FriendSystemTest.kt) | B0 to B3 |
+| Game Planning | [`CreateGameTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CreateGameTest.kt), [`GamePlanningTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GamePlanningTest.kt) | None |
+| Game Planning | [`GamePlanningWithUserBTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GamePlanningWithUserBTest.kt) | B8 and B9 |
+| Game Discovery, with the game's chat | [`GameDiscoveryTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GameDiscoveryTest.kt) | B4 to B7, in `discoverJoinChatAndLeave_withUserB` only |
 
-Every test class keeps its own test data in its file: the SQL that saves it before each test and removes it after the class's last test (see [Test Data](#423-test-data)). No test needs a manual tester or a second device. The tests share these helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/), kept out of `e2e/` because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class:
+User A is the account signed in on the emulator that runs the tests, and everything User A does is automated. User B is the manual tester's "Bea Tester" account on a second device, who does the steps `scripts/run-e2e-user-b` shows, each with a tag such as B1 (see [User B's Steps](#424-user-bs-steps)). The tests don't change the back end directly: each one sets up and cleans up its own data through the back end's API as User A (see [Test Data](#425-test-data)), so they run against any back end, the local one or the deployed one.
+
+The tests share these helpers in [`androidTest/.../testutil/`](../frontend/app/src/androidTest/java/com/example/cpen321application/testutil/), kept out of `e2e/` because `scripts/run-frontend-e2e-tests` runs every file in that folder as a test class:
 
 | **Helper** | **What it does** |
 | ---------- | ---------------- |
-| `E2eHelper.kt` | Asks [`scripts/run-e2e-user-b`](../scripts/run-e2e-user-b.ps1) to run a test's SQL or make a token for a test user, sends a chat message as a test user, and checks the app uses the local back end. `TestDataRule` saves a test's data before the app starts, `TestDataCleanup` removes a class's data after its last test, and `gameSql` and `userSql` build the SQL for a game or a test user |
-| `SignedInUser.kt` | Calls the back end as User A, with the token the app saved at sign in, to find User A's user id and the chat User A shares with a friend |
-| `TestOrganizer.kt` | Acts as the test games' organizer through the back end: cancels or starts a game, sends a chat message and reads the chat |
+| `E2eHelper.kt` | Shows User B a step with its tag (`UserB.ask`), which [`scripts/run-e2e-user-b`](../scripts/run-e2e-user-b.ps1) prints, and waits until the step shows on User A's side (`waitForUserB`, checking every 2 seconds for up to 15 minutes). `UserASetupRule` runs a test's setup before the app starts and its cleanup after the test, and `newRunId` makes the short id each run puts in its titles and messages |
+| `SignedInUser.kt` | Calls the back end's API as User A, with the token the app saved at sign in, at the back end the app was built for (`API_BASE_URL`): finds users, sends, declines and ends friend requests and friendships, creates, reads and cancels User A's games, and reads Discover's games and a game's join requests |
 | `TestLocation.kt` | Sets the phone's location, and turns location off and on |
 | `ComposeWaits.kt` | Waits for, and scrolls to, things on the screen |
 | `ToastWaits.kt` | Checks the app's toasts, which Android draws outside the app's Compose screens |
-
-The helper script runs [`backend/tests/e2e/makeTestToken.ts`](../backend/tests/e2e/makeTestToken.ts) in the backend container to make a test user's token.
 
 ### 4.2. Tests
 
@@ -927,16 +927,25 @@ If the Android SDK is somewhere else, use the folder that `sdk.dir` in `frontend
 adb version
 ```
 
-### 4.2.2. Running the Tests
+### 4.2.2. Setting Up User B
 
-The tests need one emulator, signed in as User A, and two scripts, with no manual tester. The emulator must be a **Google Play** or **Google APIs** system image, API 33 or newer, since the app needs Google sign-in and the tests look up addresses on the map, with its language set to **English (United States)**, since the tests type dates as MM/DD/YYYY and pick times by the clock's English labels.
+User B is the manual tester's account on a second device. Set it up once, before the first run:
 
-Use two terminals, both opened in the repository's root folder: **Terminal 1** runs the tests, **Terminal 2** runs the helper that saves each test's data and makes the tokens the tests act as their test users with. Do these steps in order before every run:
+1. **A second device:** another emulator, made like User A's (see the requirements in [Running the Tests](#423-running-the-tests)), or a phone. Install the app on it built for the **same back end** as User A's emulator, the same `API_BASE_URL` in `frontend/local.properties`, for example by running the app on it from Android Studio.
+2. **The account "Bea Tester":** sign up in the app on that device with a Google account, giving the first name **Bea** and the last name **Tester**. The tests find User B by this name, so no other user of the back end may have it. Without it, the tests that need User B fail straight away, saying User B must sign up first.
 
-1. **Start Docker** (Docker Desktop on Windows and macOS). `scripts/run-frontend-e2e-tests` starts the back end in it.
-2. **Check the app uses the local back end.** `frontend/local.properties` must have `API_BASE_URL=http://10.0.2.2:3000`. The helper saves the test data in the local database, so with the deployed address the tests stop straight away and say so.
-3. **Cold boot the emulator.** In Android Studio's **Device Manager**, click ⋮ > **Cold Boot Now** next to the emulator (for example `Pixel_9`). A cold boot starts the emulator fresh instead of from its last saved state; an emulator restored from a saved state can keep a chat connection that looks open but no longer reaches the back end, so live chat messages never arrive.
-4. **Only if another emulator or phone is connected:** the tests run on every device `adb` can see, so point both terminals at User A's emulator. Make `adb` available in both (see [Making `adb` Available](#421-making-adb-available)), then in Terminal 1 list the emulators and the name of each one, using the serials `adb devices` prints:
+User B's device needs nothing else: no `adb`, no scripts, and no test data. Before each run, User B only needs to be signed in, with the app open on its main screen.
+
+### 4.2.3. Running the Tests
+
+The tests need User A's emulator, signed in as User A, User B's device (see [Setting Up User B](#422-setting-up-user-b)), and two scripts. User A's emulator must be a **Google Play** or **Google APIs** system image, API 33 or newer, since the app needs Google sign-in and the tests look up addresses on the map, with its language set to **English (United States)**, since the tests type dates as MM/DD/YYYY and pick times by the clock's English labels.
+
+Use two terminals, both opened in the repository's root folder: **Terminal 1** runs the tests, **Terminal 2** runs the helper that shows User B's steps. Do these steps in order before every run:
+
+1. **Start Docker** (Docker Desktop on Windows and macOS).
+2. **Check both apps use the back end you want to test.** `API_BASE_URL` in `frontend/local.properties` is the back end the tests use, for example `http://10.0.2.2:3000` for the local one, or the deployed one's address. User B's app must use the same one.
+3. **Cold boot User A's emulator.** In Android Studio's **Device Manager**, click ⋮ > **Cold Boot Now** next to the emulator (for example `Pixel_9`), and do the same for User B's emulator if it is one. A cold boot starts the emulator fresh instead of from its last saved state; an emulator restored from a saved state can keep a chat connection that looks open but no longer reaches the back end, so live chat messages never arrive.
+4. **Only if User B's emulator, or another device, is connected to `adb`:** the tests run on every device `adb` can see, so point both terminals at User A's emulator. Make `adb` available in both (see [Making `adb` Available](#421-making-adb-available)), then in Terminal 1 list the emulators and the name of each one, using the serials `adb devices` prints:
 
    PowerShell:
    ```powershell
@@ -960,7 +969,7 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    ```bash
    export ANDROID_SERIAL=emulator-5554
    ```
-5. **Terminal 2: start the helper, before the tests.** It prints `Waiting for the E2E tests`. It must be running before the tests start, since every test asks it to save its data first; without it they stop after about a minute and say which command to run:
+5. **Terminal 2: start the helper, before the tests.** It prints `Waiting for the E2E tests`. It only shows steps the tests log from then on, so start it before them:
 
    PowerShell:
    ```powershell
@@ -981,8 +990,12 @@ Use two terminals, both opened in the repository's root folder: **Terminal 1** r
    ./scripts/run-frontend-e2e-tests.sh
    ```
    The script starts the back end, installs the app and opens it on User A's emulator, then waits. **Sign in in the app on User A's emulator** with any Google account, and once its main screen shows, press Enter in Terminal 1.
-7. **Wait while the tests run.** Nothing needs to be done. Terminal 2 prints `Ran the test's SQL` before each test as it saves the test's data, and once after each test class's last test as it removes the data. It prints `Made a token for <Google id>` when a test acts as one of its test users: `e2e-friend-charlie` in `FriendSystemTest.test3ChatWithFriend`, and `e2e-test-organizer` in `JoinGameTest` and `GameChatTest`. Terminal 1 only shows how many tests have finished; if a test fails, it also shows the test's name and why. Every test's result is in `frontend/app/build/reports/androidTests/connected/debug/index.html`.
-8. **When Terminal 1 says the tests finished**, stop the helper in Terminal 2 with Ctrl+C. A run that finishes leaves none of the tests' users or games in the database, so there is nothing to clean up by hand.
+7. **User B: do each step Terminal 2 shows, on User B's device.** Each step is printed with its tag and a beep, for example:
+   ```
+   B4  USER B: Create a game (Home > Organize a new game) named "Bea Game 004604", with any sport and a start tomorrow or later. ...
+   ```
+   There is nothing to press in Terminal 2: the test sees the step on User A's side, through the back end or on User A's screen, and carries on by itself. It waits up to 15 minutes for each step, then fails saying which step wasn't done. What each step asks is in [User B's Steps](#424-user-bs-steps). Terminal 1 only shows how many tests have finished; if a test fails, it also shows the test's name and why. Every test's result is in `frontend/app/build/reports/androidTests/connected/debug/index.html`.
+8. **When Terminal 1 says the tests finished**, stop the helper in Terminal 2 with Ctrl+C. A run that finishes leaves nothing to clean up by hand. After a run that stopped part way, check that User B has no "Bea Game …" game left on Home, and if so cancel it from its details: only User B can, and each one left near UBC takes up a sport that Discover's 5a check can't use.
 
 **Faster runs (optional):** turning off the emulator's animations makes the tests faster and less flaky, since they wait for every animation to finish. It lasts until set back to `1`:
 
@@ -993,95 +1006,82 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 ```
 
-### 4.2.3. Test Data
+### 4.2.4. User B's Steps
 
-Every test class keeps its test data in its own file, as two pieces of SQL: `SEED_SQL`, which saves what its tests need, and `CLEANUP_SQL`, which removes everything the class saves. The data is saved straight to the database, so each test is automated and needs nothing saved by hand:
+These are every step `scripts/run-e2e-user-b` can show User B, by tag. Each step only does something in the app: User A's test checks everything, so User B never checks anything. The test waits until it sees the step on User A's side (the "Test waits until" column), so User B doesn't tell it when a step is done. The tags stay the same whatever order the test classes run in. "&lt;User A&gt;" is User A's name, and "&lt;run&gt;" is the time the test started, such as 004604, which keeps each run's titles apart.
 
-1. **Before each test, before the app starts**, `TestDataRule` writes `CLEANUP_SQL` followed by `SEED_SQL` to a file in the app's own storage, starting with `SET @a = <User A's user id>` (found with `GET /api/users/me`, as User A), and logs `RUN SQL: files/e2e-test.sql`. It runs before the app starts because screens such as Home load once when the app starts, and wouldn't show data saved later.
-2. **The helper runs it.** `scripts/run-e2e-user-b`, running in Terminal 2, sees that line, reads the file with `adb exec-out run-as` (the tests use the debug build, so `run-as` can read the app's files), and pipes it into the `mysql-db` container. The database login is read inside the container, so no password is typed. It writes `done` or `failed` to `/data/local/tmp/e2e-sql-result` on the emulator.
-3. **The test waits for the answer**, up to 60 seconds, checking every 200 ms. If the helper isn't running, it fails with a message naming the command to start it (`.\scripts\run-e2e-user-b.ps1` or `./scripts/run-e2e-user-b.sh`), and the remaining tests fail straight away with the same message, so the run ends in about a minute. If the SQL failed, it fails with "its terminal says why".
-4. **After the class's last test**, `TestDataCleanup` has `CLEANUP_SQL` run once the same way. Each test already removes what an earlier test left before it saves its own data, so every test starts from the same data, the tests can run in any order, and any one can run alone, even after an earlier run that was stopped part way.
+| **Tag** | **Test** | **Step shown to User B** | **Test waits until** |
+| ------- | -------- | ------------------------ | -------------------- |
+| B0 | `FriendSystemTest`, before the app starts, only after a run that stopped part way | Open Notifications > Friend requests and click Decline on &lt;User A&gt;'s request, it's left from an earlier run | User A has no request to User B left (`GET /api/users/search`) |
+| B1 | `FriendSystemTest`, after Send Friend Request | Open Notifications > Friend requests and click Decline on &lt;User A&gt;'s request. Then click the Friends tab, search for "&lt;User A&gt;" and click Add | Searching for "Bea Tester" shows "Sent you a request" on User A's screen |
+| B2 | `FriendSystemTest`, after Decline Friend Request | Search for "&lt;User A&gt;" again until the card shows Add (&lt;User A&gt; declined your request), then click Add | Searching for "Bea Tester" shows "Sent you a request" again |
+| B3 | `FriendSystemTest`, in the chat with User B | Open the chat with &lt;User A&gt; (Friends tab) and send any message | User B's message shows in User A's open chat |
+| B4 | `GameDiscoveryTest`, at the start of `discoverJoinChatAndLeave_withUserB` | Create a game (Home > Organize a new game) named "Bea Game &lt;run&gt;", with any sport and a start tomorrow or later. For the location, click Choose a location, search for "UBC", pick it from the suggestions and click Confirm Location. Then Create Game | Discover lists the game near UBC (`GET /api/games/discover`) |
+| B5 | `GameDiscoveryTest`, after Join Game | Open "Bea Game &lt;run&gt;" (Home, under Organized Games), open its join requests and click Approve on &lt;User A&gt;'s request | The game is in User A's joined games (`GET /api/games/mine`) |
+| B6 | `GameDiscoveryTest`, in the game's chat | Open "Bea Game &lt;run&gt;" (Home), click Open Chat and send any message | User B's message shows in User A's open chat |
+| B7 | `GameDiscoveryTest`, with Join Game's form open | Cancel "Bea Game &lt;run&gt;" now: open it from Home, click Cancel Game and confirm | The game is cancelled (`GET /api/games/{gameId}`) |
+| B8 | `GamePlanningWithUserBTest`, at the start | Accept &lt;User A&gt;'s friend request (Notifications > Friend requests). Then open the 'Game invite' for "E2E Planning &lt;run&gt;" when it comes and send a join request | User A and User B are friends (`GET /api/friends`), then, after User A invites User B, the game has a join request (`GET /api/games/{gameId}/join-requests`) |
+| B9 | `GamePlanningWithUserBTest`, after Reject Join Request | Send a join request to "E2E Planning &lt;run&gt;" again | The game has a join request again |
 
-Before any of this, each test checks the app uses the local back end (an `http://` `API_BASE_URL`, such as `http://10.0.2.2:3000`). With the deployed `https://` address the test fails straight away with a message saying which setting to change, and nothing is saved or removed.
+The app requires a skill level in a join request (B8, B9), and a sport, date and time for a game (B4), so User B picks any. The tests don't depend on which.
 
-**Acting as a test user.** Some tests need a test user to do something live through the server, such as send a chat message, which saved data can't do. The test logs `TOKEN FOR: <Google id>`, and the helper runs [`backend/tests/e2e/makeTestToken.ts`](../backend/tests/e2e/makeTestToken.ts) in the backend container (`docker compose exec -T backend npx tsx tests/e2e/makeTestToken.ts <Google id>`), which signs a token for that user with the server's key, and writes the token to the same result file. The script only makes tokens for users whose Google id starts with `e2e-`, which no real account has, so it can never sign in as a real account. It is in `backend/tests/`, outside the code the back-end coverage counts. A chat message is then sent over the chat WebSocket as that user (`ws://<back end>:8080/?chat_id=<chat>`, as the app connects to the local back end), and the test waits for the server's `new_message` answer, which means the message was saved and sent to the chat.
+### 4.2.5. Test Data
 
-#### 4.2.3.1. Friend System Tests
+The tests don't change the back end directly, so they work with any back end. Every test sets up what it needs, and cleans up after itself, through the back end's API as User A (`SignedInUser`), with the token the app saved when User A signed in:
 
-`CLEANUP_SQL` deletes every user whose Google id starts with `e2e-friend-`. Their friend requests, friendships, chats, messages and notifications are deleted with them (`ON DELETE CASCADE`). `SEED_SQL` saves:
+1. **Before the app starts**, `UserASetupRule` runs the test's setup: it creates User A's test games (`POST /api/games`) and resets User A's friendship with User B. It runs before the app starts because screens such as Home load once when the app starts, and wouldn't show data made later.
+2. **After the test**, whether it passed or failed, `UserASetupRule` runs the test's cleanup: it cancels every game User A organized whose title starts with "E2E " and that hasn't started (`POST /api/games/{gameId}/cancel`), and resets the friendship with User B again. A run that stopped part way is cleaned up by the next test that runs.
+3. **Resetting the friendship** (`GET /api/users/search` for "Bea Tester"): if User A and User B are friends, User A removes User B (`DELETE /api/friends/{userId}`), which also deletes their chat and its messages, so a new run's chat starts empty. If User B sent User A a request, User A declines it. A request User A sent can only be answered by User B, which is what step B0 asks.
 
-| **Saved** | **Used by** |
-| --------- | ----------- |
-| "Sasha Seeker", nobody to User A | `test1SearchAndSendFriendRequest` (Search Users) |
-| "Riley Recipient", nobody to User A | `test1SearchAndSendFriendRequest` (Send Friend Request) |
-| "Dana Asker", with a pending friend request to User A | `test2AnswerFriendRequests` (Send Friend Request 3a, Decline Friend Request) |
-| "Avery Asker", with a pending friend request to User A | `test2AnswerFriendRequests` (Accept Friend Request) |
-| "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" and then "E2E hi back" from User A | `test3ChatWithFriend` (Send, View and Receive Friend Message, Remove Friend) |
+Every title and message a test makes has the time the test started in it (`newRunId`, such as "E2E Planning 004739"), so one run's game or message can't be mistaken for an earlier run's, even on a back end other people use. The other people's games on that back end don't matter either: the tests look for their own titles, and Discover's 5a check picks a sport no game near UBC has.
 
-A friend chat's pair is saved lowest user id first, as the app saves it. In `test3ChatWithFriend`, Charlie sends a message live while User A has the chat open, acting as Charlie (`TOKEN FOR: e2e-friend-charlie`), in the chat found with `GET /api/friends`, as User A.
+#### 4.2.5.1. Games and Places
 
-#### 4.2.3.2. Game Discovery and Game Chat Tests
+Each test's setup creates User A's games through `POST /api/games`, as the app's Create Game does: User A is the organizer and only player, with room for 10 players and any skill level, starting a day or more from now.
 
-Every game test class (these and the game planning tests) uses the same `CLEANUP_SQL`: it deletes every user whose Google id starts with `e2e-test-`, with their games, the games' players, chats, messages and join requests (`ON DELETE CASCADE`), and User A's games whose titles start with "E2E ". Each game is saved as the app's `createGame` saves one: the game, its organizer as its first player, and its chat. Every game has room for 10 players and starts on a different day, so the lists are always in the same order.
+| **Test class** | **Games created before the app starts** |
+| -------------- | --------------------------------------- |
+| `CreateGameTest` | "E2E Organized &lt;run&gt;" (tennis, tomorrow), only used to know Home has loaded. The games the tests make in the app get titles starting with "E2E " too, so cleanup cancels them |
+| `GamePlanningTest` | "E2E Edit &lt;run&gt;" (basketball, tomorrow) and "E2E Cancel &lt;run&gt;" (soccer, in 2 days) |
+| `GamePlanningWithUserBTest` | "E2E Planning &lt;run&gt;" (basketball, tomorrow). Setup also makes User A and User B not friends, then sends User B a friend request, for step B8 |
+| `GameDiscoveryTest` | "E2E Mine &lt;run&gt;" (tennis, tomorrow), for View Upcoming Games. The game User A discovers and joins, "Bea Game &lt;run&gt;", is organized by User B in step B4, since Discover never shows a user their own games |
+| `FriendSystemTest` | None. Setup makes User A and User B not friends, with no request between them |
 
-These tests need games that User A didn't organize, since Discover never shows a user their own games, so they save a test organizer, "Olive Organizer" (Google id `e2e-test-organizer`), and:
+The tests use three places:
 
-| **Test class** | **Saved** |
-| -------------- | --------- |
-| `DiscoverGameTest` | "E2E Basketball Near" (basketball, 200 m from the Discover spot), "E2E Basketball Far" (basketball, 1 km away) and "E2E Soccer" (soccer, 2 km away), with no volleyball games |
-| `JoinGameTest` | "E2E Join", "E2E Join Cancelled", "E2E Join Started" and "E2E Join Offline" (basketball, near the games spot), one per test, none of which User A has asked to join |
-| `MyGamesTest` | "E2E Leave" (soccer) and "E2E Chat" (volleyball), both already joined by User A, and "E2E Organized" (tennis), organized by User A |
-| `GameChatTest` | "E2E Chat" (volleyball), joined by User A, with the messages "E2E hello from the organizer" and then "E2E bring a ball please" from the organizer |
+| **Place** | **Where** | **Used for** |
+| --------- | --------- | ------------ |
+| Games spot | 46° N, 135° W, in the Pacific Ocean | User A's test games, so no real game is within Discover's 50 km of them |
+| No games spot | 45° N, 130° W, in the Pacific Ocean, about 390 km from the games spot | Discover Game 3a, where no game is nearby |
+| UBC | 49.2606° N, 123.2460° W, UBC's Vancouver campus | User B's game, which User B places by searching for "UBC" on the map, and where `GameDiscoveryTest` sets User A's phone to discover it. Other games may be near UBC, so the tests never assume there are none |
 
-The Discover spot (45° N, 135° W) and the games spot (46° N, 135° W) are in the Pacific Ocean, about 111 km apart, so no real game is within Discover's 50 km of either, and the games near one don't show at the other.
-
-`JoinGameTest` and `GameChatTest` act as the organizer (`TOKEN FOR: e2e-test-organizer`) through `TestOrganizer`: to cancel or start a game while User A has its join request form open (Join Game 4a and 4b), to read the game chat, and to send a live message in it.
+#### 4.2.5.2. Phone Settings
 
 The tests also need:
 
-- **Phone location:** `TestLocation` replaces the phone's fused, network and GPS location providers with test providers that report the test spot, after allowing the app to use them (`appops set ... android:mock_location allow`). It gives the app location permission first (`grantRuntimePermission`), so Android's permission pop-up never shows, and removes the test providers after each test.
+- **Phone location:** `TestLocation` replaces the phone's fused, network and GPS location providers with test providers that report the test spot, after allowing the app to use them (`appops set ... android:mock_location allow`). It gives the app location permission first (`grantRuntimePermission`), so Android's permission pop-up never shows, and removes the test providers after each test. `CreateGameTest` gives the app location permission before each test, since the map asks for it when it opens.
 - **Location off:** `cmd location set-location-enabled false` turns the phone's location off. If Google Play services shows its "location is off" warning over the app, the test closes it with Back. Location is turned back on after the test, waiting until it really is on.
-- **No connection:** `cmd connectivity airplane-mode enable` cuts the phone off from the server. The test waits until the network has really gone down, since the command returns before it does. Airplane mode is turned off after the test, waiting for the phone to reconnect.
-
-#### 4.2.3.3. Game Planning Tests
-
-`CreateGameTest` saves "E2E Organized" (tennis), organized by User A, which it only uses to know Home has loaded. Each game a test makes gets a new title starting with "E2E ", so `CLEANUP_SQL` removes it too.
-
-`GamePlanningTest` saves User A's friends "Fiona Friend" and "Finn Friend" (a friendship row for each of them, and their chat, as accepting a friend request saves them), and one game per test, each organized by User A with only User A in it, except:
-
-| **Saved** | **Used by** |
-| --------- | ----------- |
-| "E2E Edit" | `editGame_savesTheChanges` |
-| "E2E Cancel" | `cancelGame_marksTheGameCancelled` |
-| "E2E Invite" | `inviteFriends_sendsTheInvite` |
-| "E2E Accept", with a pending join request from "Alex Asker": Intermediate, plays weekly, "Happy to play any position!" | `acceptJoinRequest_addsThePlayer` |
-| "E2E Reject", with a pending join request from "Blake Asker": Beginner, plays rarely, "First time playing, hope that is okay." | `rejectJoinRequest_declinesTheRequest` |
-| "E2E Remove", with "Riley Player" in it | `removePlayer_removesThePlayer` |
-
-The game planning tests also need:
-
-- **Location permission:** `CreateGameTest` gives the app location permission before each test (`grantRuntimePermission`), since the map asks for it when it opens.
-- **No connection:** `cmd connectivity airplane-mode enable`, as in `JoinGameTest`, so the phone can't reach the server (Create Game 8a).
+- **No connection:** `cmd connectivity airplane-mode enable` cuts the phone off from the server (Create Game 8a and Join Game 4c). The test waits until the network has really gone down, since the command returns before it does. Airplane mode is turned off after the test, waiting for the phone to reconnect. `FriendSystemTest` turns Wi-Fi and mobile data off instead (`svc wifi disable`, `svc data disable`) for Send Friend Message 6a, and back on after the test.
 - **Map:** the map is drawn by Google Maps, not Compose, so the tests drag it with UI Automator (`UiDevice.swipe`).
 - **Toasts:** the app shows "Game created", "Couldn't reach the server, try again" and "Invite sent" as toasts, which Android draws outside the app's Compose screens. `ToastWaits.kt` checks them through the accessibility event Android sends for each toast (`UiAutomation.executeAndWaitForEvent`).
 
 ---
 
-### 4.2.4. Use Cases
+### 4.2.6. Use Cases
 
-The use cases are grouped by feature, in the same order as the table in section 4.1.
+The use cases are grouped by feature. "&lt;run&gt;" in a title is the time the test started, see [Test Data](#425-test-data).
 
-#### 4.2.4.1. Game Planning (`CreateGameTest`, `GamePlanningTest`)
+#### 4.2.6.1. Game Planning (`CreateGameTest`, `GamePlanningTest`, `GamePlanningWithUserBTest`)
 
-The game planning tests can run in any order: each `GamePlanningTest` test has its own game, and each `CreateGameTest` test makes a game with a new title.
+The game planning tests can run in any order: each test has its own games, with titles no other run uses. `CreateGameTest` and `GamePlanningTest` need only User A. `GamePlanningWithUserBTest` runs Invite Friends, Reject Join Request, Accept Join Request and Remove Player in one test, in the order they follow on from each other, with User B's steps B8 and B9.
 
 - **Use Case: Create Game (Use Case 17, formal Use Case 3, tests in `CreateGameTest`)**
 
-  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 3). Each test opens the form the same way: click the "Home" tab, wait until the "E2E Organized" card is on the screen so Home has loaded, click the button "Organize a new game", and wait until "Sport *" is on the screen. Each game a test makes gets a new title, "E2E" and the time, such as "E2E New Game 143052".
+  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 3). Each test opens the form the same way: click the "Home" tab, scroll Home's list until the "E2E Organized &lt;run&gt;" card is on the screen so Home has loaded, click the button "Organize a new game", and wait until "Sport *" is on the screen. Each game a test makes gets a new title, "E2E" and the time, such as "E2E New Game 143052".
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the tests, on the main screen.
-    - **Test data:** "E2E Organized", see [Test data for the game planning tests](#4233-game-planning-tests).
+    - **Test data:** "E2E Organized &lt;run&gt;", made by User A before the app starts, see [Games and Places](#4251-games-and-places).
     - **Location permission:** given by the test before it starts.
 
   - **Expected Behaviors, main success scenario (`createGame_createsTheGameAndShowsItOnHome`):**
@@ -1138,16 +1138,16 @@ The game planning tests can run in any order: each `GamePlanningTest` test has i
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Edit", with only User A in it and room for 10 players, see [Test data for the game planning tests](#4233-game-planning-tests).
+    - **Test data:** "E2E Edit &lt;run&gt;", with only User A in it and room for 10 players, made by User A before the app starts, see [Games and Places](#4251-games-and-places).
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Organiser opens their game and selects "Edit". | Open "E2E Edit".<br>Click the button "Edit". |
-    | 2. System shows the form filled in with the game's details, with nothing to save yet. | Wait until the title field has "E2E Edit".<br>Check that "Edit Game" is on the screen.<br>Check that the button "Save Changes" is disabled. |
-    | 3. Organiser changes the details and saves. | Replace the title with "E2E Edited".<br>Click the button "More players", from 10 to 11 players.<br>Click the "Intermediate" chip.<br>Check that the button "Save Changes" is enabled, and click it. |
-    | 4. System saves the changes and shows the game's details with them. | Wait until "Players · 1/11" is on the screen.<br>Check that "E2E Edited" and "Intermediate" are on the screen.<br>Check that "E2E Edit" is not on the screen. |
+    | 1. Organiser opens their game and selects "Edit". | Open "E2E Edit &lt;run&gt;".<br>Click the button "Edit". |
+    | 2. System shows the form filled in with the game's details, with nothing to save yet. | Wait until the title field has "E2E Edit &lt;run&gt;".<br>Check that "Edit Game" is on the screen.<br>Check that the button "Save Changes" is disabled. |
+    | 3. Organiser changes the details and saves. | Replace the title with "E2E Edited &lt;run&gt;".<br>Click the button "More players", from 10 to 11 players.<br>Click the "Intermediate" chip.<br>Check that the button "Save Changes" is enabled, and click it. |
+    | 4. System saves the changes and shows the game's details with them. | Wait until "Players · 1/11" is on the screen.<br>Check that "E2E Edited &lt;run&gt;" and "Intermediate" are on the screen.<br>Check that "E2E Edit &lt;run&gt;" is not on the screen. |
 
   - **Test Logs:**
     ```
@@ -1160,14 +1160,14 @@ The game planning tests can run in any order: each `GamePlanningTest` test has i
 
   - **Before the tests:**
     - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Cancel", see [Test data for the game planning tests](#4233-game-planning-tests).
+    - **Test data:** "E2E Cancel &lt;run&gt;", made by User A before the app starts, see [Games and Places](#4251-games-and-places).
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Organiser opens their game and selects "Cancel Game". | Open "E2E Cancel".<br>Click the button "Cancel Game". |
-    | 2. System asks the organiser to confirm, saying the players will be told. | Wait until "Cancel this game?" is on the screen.<br>Check that "E2E Cancel will be cancelled for everyone" is on the screen. |
+    | 1. Organiser opens their game and selects "Cancel Game". | Open "E2E Cancel &lt;run&gt;".<br>Click the button "Cancel Game". |
+    | 2. System asks the organiser to confirm, saying the players will be told. | Wait until "Cancel this game?" is on the screen.<br>Check that "E2E Cancel &lt;run&gt; will be cancelled for everyone" is on the screen. |
     | 3. Organiser confirms. | Click the button "Cancel Game" in the dialog. |
     | 4. System cancels the game and notifies its players. The game can't be changed any more. | Wait until "This game was cancelled." is on the screen.<br>Check that the buttons "Edit", "Cancel Game" and "Invite Friends" are not on the screen. |
 
@@ -1178,125 +1178,113 @@ The game planning tests can run in any order: each `GamePlanningTest` test has i
     To be added once the test passes on User A's emulator.
     ```
 
-- **Use Case: Invite Friends (Use Case 20, test `GamePlanningTest.inviteFriends_sendsTheInvite`)**
+- **Use Cases: Invite Friends, Reject Join Request, Accept Join Request and Remove Player (test `GamePlanningWithUserBTest.inviteRejectAcceptAndRemove_withUserB`)**
+
+  The test runs these four use cases in this order, on one game, with User B's steps B8 and B9 between them. Each part opens the game the same way: click the "Home" tab, scroll Home's list until the "E2E Planning &lt;run&gt;" card is on the screen, click it, and wait until "Organized by you" is on the screen, which loads the game's details again.
+
+  - **Before the tests:**
+    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+    - **User B (manual):** signed in as "Bea Tester" on the second device, and `scripts/run-e2e-user-b` running in Terminal 2, see [Setting Up User B](#422-setting-up-user-b).
+    - **Test data:** "E2E Planning &lt;run&gt;", with only User A in it and room for 10 players, and a friend request from User A to User B, made by User A before the app starts, see [Games and Places](#4251-games-and-places).
+    - **User B's first step:** the test starts by showing step B8: User B accepts User A's friend request, then waits for the game's invite and sends a join request from it. The test waits until User A and User B are friends.
+
+- **Use Case: Invite Friends (Use Case 20, first part of `GamePlanningWithUserBTest`)**
 
   Invite Friends has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
 
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Invite", and User A's friends "Fiona Friend" and "Finn Friend", see [Test data for the game planning tests](#4233-game-planning-tests).
-
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Organiser opens their game and selects "Invite Friends". | Open "E2E Invite".<br>Click the button "Invite Friends". |
-    | 2. System lists the organiser's friends who aren't in the game. | Wait until "Fiona Friend" is in the list, and check that "Finn Friend" is too.<br>Check that the button "Invite" is disabled. |
-    | 3. Organiser selects one or more friends. | Click "Fiona Friend", and check that her row is ticked. |
-    | 4. Organiser selects "Invite", and the system sends each friend a notification. | Click the button "Invite (1)".<br>Check that the toast "Invite sent" is shown.<br>Wait until the list is closed. |
+    | 1. Organiser opens their game and selects "Invite Friends". | Open "E2E Planning &lt;run&gt;".<br>Click the button "Invite Friends". |
+    | 2. System lists the organiser's friends who aren't in the game. | Wait until "Bea Tester" is in the list.<br>Check that the button "Invite" is disabled. |
+    | 3. Organiser selects one or more friends. | Click "Bea Tester", and check that the row is ticked. |
+    | 4. Organiser selects "Invite", and the system sends each friend a notification. | Click the button "Invite (1)".<br>Check that the toast "Invite sent" is shown.<br>Wait until the list is closed.<br>Click the button "Back".<br>(User B opens the invite and sends a join request, step B8. The test waits until the game has a join request, `GET /api/games/{gameId}/join-requests`.) |
 
-    Fiona has no device, so her notification can't be seen. The back-end tests check the notification each invite saves and sends (`POST /api/games/{gameId}/invites`, section 2.1).
-
-  - **Test Logs:**
-    ```
-    To be added once the test passes on User A's emulator.
-    ```
-
-- **Use Case: Accept Join Request (Use Case 21, test `GamePlanningTest.acceptJoinRequest_addsThePlayer`)**
-
-  Accept Join Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
-
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Accept", with a pending join request from "Alex Asker", see [Test data for the game planning tests](#4233-game-planning-tests).
-
-  - **Expected Behaviors:**
-
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1. Organiser opens a join request from their game. | Open "E2E Accept".<br>Click "1 pending join request".<br>Wait until "Join Requests" is on the screen. |
-    | 2. System shows the request with the player's rating, how often they play and their message. | Wait until "Alex Asker" is on the screen.<br>Check that "Not rated yet · Intermediate · Plays weekly" and "Happy to play any position!" are on the screen.<br>Check that "1/10 players" is on the screen. |
-    | 3. Organiser accepts it. | Click the button "Approve". |
-    | 4. System adds the player to the game and notifies them. | Wait until "Alex Asker" is not on the screen.<br>Check that "No join requests right now. You'll get a notification when someone asks to join." and "2/10 players" are on the screen.<br>Click the button "Back", and wait until "Players · 2/10" is on the screen.<br>Click "See all", and check that "Alex Asker" is in the list of players. |
-
-    The request card shows the player's rating, skill level and how often they play. Their games played and badges are on their profile, which opens when the organiser taps them. The test's `SEED_SQL` saves Alex's request straight to the database, so no notification is sent for it, and the test opens it from the game. Alex's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
-
-  - **Test Logs:**
-    ```
-    To be added once the test passes on User A's emulator.
-    ```
-
-- **Use Case: Reject Join Request (Use Case 22, test `GamePlanningTest.rejectJoinRequest_declinesTheRequest`)**
+- **Use Case: Reject Join Request (Use Case 22, second part of `GamePlanningWithUserBTest`)**
 
   Reject Join Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
 
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Reject", with a pending join request from "Blake Asker", see [Test data for the game planning tests](#4233-game-planning-tests).
-
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Organiser opens a join request from their game. | Open "E2E Reject".<br>Click "1 pending join request".<br>Wait until "Join Requests" is on the screen. |
-    | 2. System shows the request with the player's rating, how often they play and their message. | Wait until "Blake Asker" is on the screen.<br>Check that "Not rated yet · Beginner · Plays rarely" and "First time playing, hope that is okay." are on the screen. |
+    | 1. Organiser opens a join request from their game. | Open "E2E Planning &lt;run&gt;".<br>Wait until "1 pending join request" is on the screen, and click it.<br>Wait until "Join Requests" is on the screen. |
+    | 2. System shows the request. | Wait until "Bea Tester" is on the screen. |
     | 3. Organiser rejects it. | Click the button "Decline". |
-    | 4. System declines the request and notifies the player, who isn't added to the game. | Wait until "Blake Asker" is not on the screen.<br>Check that "No join requests right now. You'll get a notification when someone asks to join." and "1/10 players" are on the screen.<br>Click the button "Back", wait until "Players · 1/10" is on the screen, and wait until "1 pending join request" is not.<br>Click "See all", and check that "Blake Asker" is not in the list of players. |
+    | 4. System declines the request and notifies the player, who isn't added to the game. | Wait until "Bea Tester" is not on the screen.<br>Check that "No join requests right now. You'll get a notification when someone asks to join." and "1/10 players" are on the screen.<br>Click the button "Back", and wait until "Players · 1/10" is on the screen.<br>Click the button "Back".<br>(User B sends a join request again, step B9. The test waits until the game has a join request.) |
 
-    Blake's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
+    The request card also shows the player's rating, skill level and how often they play. User B picks any answers, so the test doesn't check them. User B's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
 
-  - **Test Logs:**
-    ```
-    To be added once the test passes on User A's emulator.
-    ```
+- **Use Case: Accept Join Request (Use Case 21, third part of `GamePlanningWithUserBTest`)**
 
-- **Use Case: Remove Player (Use Case 23, test `GamePlanningTest.removePlayer_removesThePlayer`)**
-
-  Remove Player has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
-
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Remove", with "Riley Player" in it, see [Test data for the game planning tests](#4233-game-planning-tests).
+  Accept Join Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Organiser opens their game's list of players. | Open "E2E Remove".<br>Wait until "Players · 2/10" is on the screen.<br>Click "See all", and check that "Riley Player" is in the list. |
-    | 2. Organiser selects "Remove" next to the player. | Click the button "Remove". |
-    | 3. System asks the organiser to confirm. | Wait until "Remove Riley Player?" is on the screen. |
-    | 4. Organiser confirms. | Click the button "Remove" in that dialog. |
-    | 5. System removes the player from the game. | Wait until "Players · 1/10" is on the screen, and until "Riley Player" is not.<br>Click the button "Close", and check that "Players · 1/10" is on the screen. |
+    | 1. Organiser opens a join request from their game. | Open "E2E Planning &lt;run&gt;".<br>Wait until "1 pending join request" is on the screen, and click it.<br>Wait until "Join Requests" is on the screen. |
+    | 2. System shows the request. | Wait until "Bea Tester" is on the screen. |
+    | 3. Organiser accepts it. | Click the button "Approve". |
+    | 4. System adds the player to the game and notifies them. | Wait until "Bea Tester" is not on the screen.<br>Check that "No join requests right now. You'll get a notification when someone asks to join." and "2/10 players" are on the screen.<br>Click the button "Back", and wait until "Players · 2/10" is on the screen. |
 
-  - **Test Logs:**
+    User B's notification is checked by the back-end tests (`PATCH /api/games/{gameId}/join-requests/{requestId}`, section 2.1).
+
+- **Use Case: Remove Player (Use Case 23, last part of `GamePlanningWithUserBTest`)**
+
+  Remove Player has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps follow Accept Join Request, on the game's details, with User B in the game.
+
+  - **Expected Behaviors:**
+
+    | **Scenario Steps** | **Test Case Steps** |
+    | ------------------ | ------------------- |
+    | 1. Organiser opens their game's list of players. | Click "See all", and check that "Bea Tester" is in the list. |
+    | 2. Organiser selects "Remove" next to the player. | Click the button "Remove". |
+    | 3. System asks the organiser to confirm. | Wait until "Remove Bea Tester?" is on the screen. |
+    | 4. Organiser confirms. | Click the button "Remove" in that dialog. |
+    | 5. System removes the player from the game. | Wait until "Players · 1/10" is on the screen, and until "Bea Tester" is not.<br>Click the button "Close", and check that "Players · 1/10" is on the screen. |
+
+  - **Test Logs (`inviteRejectAcceptAndRemove_withUserB`):**
     ```
     To be added once the test passes on User A's emulator.
     ```
 
-#### 4.2.4.2. Game Discovery (`DiscoverGameTest`, `JoinGameTest`, `MyGamesTest`)
+#### 4.2.6.2. Game Discovery, with the Game's Chat (`GameDiscoveryTest`)
 
-The game discovery tests can run in any order: each test has its own game, or only reads games no other test changes.
+`GameDiscoveryTest` has three tests, which can run in any order:
 
-- **Use Case: Discover Game (Use Case 24, formal Use Case 4, tests in `DiscoverGameTest`)**
+| **Test** | **Use cases, in the order the test runs them** | **User B's steps** |
+| -------- | ---------------------------------------------- | ------------------ |
+| `discoverGame_locationOff_showsErrorAndTryAgain` | Discover Game 2a | None |
+| `discoverGame_noGamesNearby_showsMessage` | Discover Game 3a | None |
+| `discoverJoinChatAndLeave_withUserB` | Discover Game (with 5a), Join Game (with 3a and 4c), View Upcoming Games, Send and Receive Message in the game's chat, Leave Game, then Join Game 4a | B4 to B7 |
 
-  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 4). Each of the three tests starts on the main screen.
+`discoverJoinChatAndLeave_withUserB` starts with step B4: User B creates "Bea Game &lt;run&gt;" at UBC, with any sport, and the test waits until Discover lists it near UBC (`GET /api/games/discover`). It reads the game's sport from that answer, since User B picks it.
 
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the tests, on the main screen.
-    - **Test data:** "E2E Basketball Near", "E2E Basketball Far" and "E2E Soccer" near the Discover spot, and no volleyball games, see [Test data for the game discovery and game chat tests](#4232-game-discovery-and-game-chat-tests).
-    - **Phone location:** set by `TestLocation`, which also gives the app location permission.
+- **Before the tests:**
+  - **User A (automated):** signed in on the emulator that runs the tests, on the main screen.
+  - **User B (manual, `discoverJoinChatAndLeave_withUserB` only):** signed in as "Bea Tester" on the second device, and `scripts/run-e2e-user-b` running in Terminal 2, see [Setting Up User B](#422-setting-up-user-b).
+  - **Test data:** "E2E Mine &lt;run&gt;", organized by User A, made before the app starts, see [Games and Places](#4251-games-and-places).
+  - **Phone location:** set by `TestLocation`, which also gives the app location permission.
 
-  - **Expected Behaviors, main success scenario and 5a (`discoverGame_showsNearbyGamesAndFiltersBySport`):**
+- **Use Case: Discover Game (Use Case 24, formal Use Case 4)**
+
+  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 4).
+
+  - **Expected Behaviors, main success scenario and 5a (start of `discoverJoinChatAndLeave_withUserB`, after step B4):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Player selects the compass in the navigation bar. | Set the phone's location to the Discover spot.<br>Click the "Discover" tab in the bottom bar.<br>Check that the title "Discover" is on the screen. |
-    | 2. System gets the Player's location from the phone. | Wait until "3 games nearby" is on the screen.<br>Check that "Showing games near" and "Your location" are on the screen.<br>Check that neither location error message is on the screen. |
-    | 3. System displays the nearby games sorted by distance with their information, and a selector bar at the top with various sports. | Check that "Sorted by distance" is on the screen.<br>Check that the cards "1. E2E Basketball Near" showing "200 m", "2. E2E Basketball Far" showing "1.0 km" and "3. E2E Soccer" showing "2.0 km" are on the screen.<br>Check that the "All" chip is selected, and the "Basketball", "Soccer" and "Volleyball" chips are on the screen and not selected. |
-    | 4. Player selects a sport in the selector bar. | Click the "Basketball" chip. |
-    | 5. System updates the list to show only the games of the selected sport. | Wait until "2 basketball games nearby" is on the screen.<br>Check that the "Basketball" chip is selected.<br>Check that the cards "1. E2E Basketball Near" and "2. E2E Basketball Far" are on the screen.<br>Check that "E2E Soccer" is not on the screen. |
-    | 5a. No nearby games are found for the selected sport. | Click the "Volleyball" chip. |
-    | 5a1. System displays a message saying no games were found of the selected sport. | Wait until "No volleyball games nearby. Try another sport." is on the screen.<br>Check that none of the three games is on the screen. |
+    | 1. Player selects the compass in the navigation bar. | Set the phone's location to UBC.<br>Click the "Discover" tab in the bottom bar.<br>Check that the title "Discover" is on the screen. |
+    | 2. System gets the Player's location from the phone. | Wait until the "Bea Game &lt;run&gt;" card is on the screen (found by the end of its text, ". Bea Game &lt;run&gt;", since its number depends on the other games nearby).<br>Check that "Your location" is on the screen.<br>Check that neither location error message is on the screen. |
+    | 3. System displays the nearby games sorted by distance with their information, and a selector bar at the top with various sports. | Check that "Sorted by distance" is on the screen.<br>Scroll to the "Bea Game &lt;run&gt;" card and check it is on the screen.<br>Check that the "All" chip is selected.<br>Scroll the selector bar to each of the "Basketball", "Soccer", "Volleyball", "Tennis" and "Other" chips, and check that it is not selected. |
+    | 4. Player selects a sport in the selector bar. | Scroll the selector bar to the chip of the sport User B picked, and click it. |
+    | 5. System updates the list to show only the games of the selected sport. | Check that the chip is selected.<br>Scroll to the "Bea Game &lt;run&gt;" card and check it is on the screen. |
+    | 5a. No nearby games are found for the selected sport. | Find a sport that no game near UBC has (`GET /api/games/discover`, which includes other users' games).<br>Scroll the selector bar to that sport's chip, and click it. |
+    | 5a1. System displays a message saying no games were found of the selected sport. | Wait until "No &lt;sport&gt; games nearby. Try another sport." is on the screen, for example "No volleyball games nearby. Try another sport.".<br>Check that the "Bea Game &lt;run&gt;" card is not on the screen.<br>Click the "All" chip. |
+
+    If every sport has a game near UBC, 5a can't be shown, and the test fails saying so. A run that stopped part way can leave User B's game there, which is why User B cancels any left over (see [Running the Tests](#423-running-the-tests), step 8).
 
   - **Expected Behaviors, 2a (`discoverGame_locationOff_showsErrorAndTryAgain`):**
 
@@ -1304,161 +1292,128 @@ The game discovery tests can run in any order: each test has its own game, or on
     | ------------------ | ------------------- |
     | 1. Player selects the compass in the navigation bar. | Turn the phone's location off.<br>Click the "Discover" tab in the bottom bar. |
     | 2a. System cannot get the Player's location (e.g. location is turned off or location access is denied). | (Location is off.) |
-    | 2a1. System displays an error message and lets the Player try again or choose a place on the map. | Wait until "Location is turned off. Turn it on in your phone's settings, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen.<br>Check that none of the three games is on the screen. |
+    | 2a1. System displays an error message and lets the Player try again or choose a place on the map. | Wait until "Location is turned off. Turn it on in your phone's settings, then try again." is on the screen.<br>Check that the button "Try again" is on the screen.<br>Check that "Choose a location" and "Change" are on the screen. |
 
   - **Expected Behaviors, 3a (`discoverGame_noGamesNearby_showsMessage`):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Player selects the compass in the navigation bar. | Set the phone's location to a spot about 390 km from the test games (45° N, 130° W).<br>Click the "Discover" tab in the bottom bar. |
+    | 1. Player selects the compass in the navigation bar. | Set the phone's location to the no games spot (45° N, 130° W).<br>Click the "Discover" tab in the bottom bar. |
     | 3a. No games are found nearby. | (No game is within 50 km.) |
-    | 3a1. System displays a message saying no nearby games were found. | Wait until "No games nearby right now. Check back later or organize your own game." is on the screen.<br>Check that neither location error message is on the screen.<br>Check that none of the three games is on the screen. |
+    | 3a1. System displays a message saying no nearby games were found. | Wait until "No games nearby right now. Check back later or organize your own game." is on the screen.<br>Check that neither location error message is on the screen. |
 
-  - **Test Logs:**
+  - **Test Logs (`discoverGame_locationOff_showsErrorAndTryAgain`, `discoverGame_noGamesNearby_showsMessage`):**
     ```
     To be added once the tests pass on User A's emulator.
     ```
 
-- **Use Case: Join Game (Use Case 25, formal Use Case 5, tests in `JoinGameTest`)**
+- **Use Case: Join Game (Use Case 25, formal Use Case 5, in `discoverJoinChatAndLeave_withUserB`)**
 
-  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 5). Its precondition, viewing the details of a game the Player hasn't joined, is reached the same way in every test: set the phone's location to the games spot, click the "Discover" tab, wait until "Sorted by distance" is on the screen, click the test's game card (found by the end of its text, such as ". E2E Join Cancelled"), and check that the button "Request to Join" is enabled. Each test has its own game, so none depends on another.
+  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 5). Its precondition, viewing the details of a game the Player hasn't joined, is reached the same way each time: set the phone's location to UBC, click the "Discover" tab, scroll to the "Bea Game &lt;run&gt;" card, click it, and check that the button "Request to Join" is enabled. The main success scenario, 3a and 4c run right after Discover Game; 4a runs at the end of the test, after Leave Game.
 
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the tests, on the main screen.
-    - **Test data:** "E2E Join", "E2E Join Cancelled", "E2E Join Started" and "E2E Join Offline", which User A has never asked to join, and the test organizer's token, made by the helper, see [Test data for the game discovery and game chat tests](#4232-game-discovery-and-game-chat-tests). The 4a and 4b tests change their games, so every test saves the games again before it starts.
-
-  - **Expected Behaviors, main success scenario and 3a (`joinGame_sendsRequestAndShowsItPending`, game "E2E Join"):**
+  - **Expected Behaviors, main success scenario, 3a and 4c:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Player selects "Request to join". | Open "E2E Join" from Discover.<br>Click the button "Request to Join". |
-    | 2. System displays the join request form with fields for skill level, how often they play (optional), and a message (optional). | Wait until the title "Request to join" is on the screen.<br>Check that "What is your skill level in basketball? *", "How often do you play?" and "Message to organizer (optional)" are on the screen. |
+    | 1. Player selects "Request to join". | Open "Bea Game &lt;run&gt;" from Discover.<br>Click the button "Request to Join". |
+    | 2. System displays the join request form with fields for skill level, how often they play (optional), and a message (optional). | Wait until the title "Request to join" is on the screen.<br>Check that "What is your skill level in &lt;sport&gt;? *", with the sport User B picked, "How often do you play?" and "Message to organizer (optional)" are on the screen. |
     | 3a. Player did not select a skill level. | (No skill level is selected yet.) |
     | 3a1. System marks the skill level as required and keeps "Send request" disabled until the Player selects it. | Check that the button "Send Request" is disabled. |
-    | 3. Player fills in the form and clicks "Send request". | Click the "Intermediate" chip and the "Monthly" chip.<br>Input "E2E happy to play any position" in the message field.<br>Check that the button "Send Request" is enabled, and click it. |
-    | 4. System sends the request to the organiser and shows the request as pending. | Wait until Discover shows the "E2E Join" card with "Request pending".<br>Click the "E2E Join" card.<br>Check that the button "Request sent" is on the screen and disabled.<br>Check that "Waiting for the organizer to respond. You will be notified when they do." is on the screen. |
+    | 3. Player fills in the form and clicks "Send request". | Click the "Intermediate" chip and the "Monthly" chip.<br>Input "E2E happy to play any position" in the message field. |
+    | 4c. The phone cannot reach the server (e.g. no internet connection). | Turn airplane mode on.<br>Check that the button "Send Request" is enabled, and click it. |
+    | 4c1. System displays "Couldn't reach the server, try again" and lets the Player try again. | Wait until "Couldn't reach the server, try again" is on the screen.<br>Check that the form is still open (the title "Request to join" is on the screen) and the button "Send Request" is enabled.<br>Turn airplane mode off and wait for the phone to reconnect.<br>Click the button "Send Request". |
+    | 4. System sends the request to the organiser and shows the request as pending. | Wait until Discover shows the "Bea Game &lt;run&gt;" card with "Request pending".<br>Click the card.<br>Check that the button "Request sent" is on the screen and disabled.<br>Check that "Waiting for the organizer to respond. You will be notified when they do." is on the screen.<br>Click the button "Back".<br>(User B approves the request, step B5. The test waits until the game is in User A's joined games, `GET /api/games/mine`.) |
 
-  - **Expected Behaviors, 4a (`joinGame_gameCancelled_showsErrorAndSendsNothing`, game "E2E Join Cancelled"):**
-
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1–3. Player opens the form, fills it in and clicks "Send request". | Open "E2E Join Cancelled" from Discover.<br>Click the button "Request to Join", then the "Beginner" chip. |
-    | 4a. The organiser cancelled the game before the request was sent. | As the test organizer, cancel "E2E Join Cancelled" (`POST /api/games/{gameId}/cancel`).<br>Click the button "Send Request". |
-    | 4a1. System displays "This game was cancelled" and does not send the request. | Wait until "This game was cancelled" is on the screen.<br>Check that the form is still open (the title "Request to join" is on the screen) and the button "Send Request" is enabled. |
-
-  - **Expected Behaviors, 4b (`joinGame_gameStarted_showsErrorAndSendsNothing`, game "E2E Join Started"):**
+  - **Expected Behaviors, 4a (last part of the test, after Leave Game):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1–3. Player opens the form, fills it in and clicks "Send request". | Open "E2E Join Started" from Discover.<br>Click the button "Request to Join", then the "Beginner" chip. |
-    | 4b. The game started before the request was sent. | As the test organizer, edit "E2E Join Started" to start 30 seconds ago (`PUT /api/games/{gameId}`; the server accepts start times up to a minute in the past).<br>Click the button "Send Request". |
-    | 4b1. System displays "This game has already started" and does not send the request. | Wait until "This game has already started" is on the screen.<br>Check that the form is still open and the button "Send Request" is enabled. |
+    | 1–3. Player opens the form, fills it in and clicks "Send request". | Open "Bea Game &lt;run&gt;" from Discover, which User A has left.<br>Click the button "Request to Join", then the "Beginner" chip. |
+    | 4a. The organiser cancelled the game before the request was sent. | (User B cancels the game, step B7. The test waits until the game is cancelled, `GET /api/games/{gameId}`.)<br>Click the button "Send Request". |
+    | 4a1. System displays "This game was cancelled" and does not send the request. | Wait until "This game was cancelled" is on the screen.<br>Check that the form is still open and the button "Send Request" is enabled. |
 
-  - **Expected Behaviors, 4c (`joinGame_noConnection_showsErrorAndTryAgain`, game "E2E Join Offline"):**
+  - **4b, The game started before the request was sent: not tested.** The app doesn't let a game be made with a start time in the past, and the tests don't change the back end directly, so the only way to reach 4b is to keep the request form open until a real game's start time has passed. That can't reasonably be done in a test.
 
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1–3. Player opens the form, fills it in and clicks "Send request". | Open "E2E Join Offline" from Discover.<br>Click the button "Request to Join", then the "Beginner" chip. |
-    | 4c. The phone cannot reach the server (e.g. no internet connection). | Turn airplane mode on.<br>Click the button "Send Request". |
-    | 4c1. System displays "Couldn't reach the server, try again" and lets the Player try again. | Wait until "Couldn't reach the server, try again" is on the screen.<br>Check that the form is still open and the button "Send Request" is enabled.<br>Turn airplane mode off and wait for the phone to reconnect.<br>Click the button "Send Request".<br>Wait until Discover shows the "E2E Join Offline" card with "Request pending". |
+- **Use Case: View Upcoming Games (Use Case 27, in `discoverJoinChatAndLeave_withUserB`)**
 
-  - **Test Logs:**
-    ```
-    To be added once the tests pass on User A's emulator.
-    ```
-
-- **Use Case: View Upcoming Games (Use Case 27, first part of test `MyGamesTest.myGames_viewUpcomingGamesThenLeaveOne`)**
-
-  View Upcoming Games has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. The same test then goes on to Leave Game, below.
-
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Organized", organized by User A, and "E2E Chat", joined by User A, see [Test data for the game discovery and game chat tests](#4232-game-discovery-and-game-chat-tests). User A's own games may also be listed: the test only looks for these two.
+  View Upcoming Games has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run once User B has approved User A's request (step B5), so User A has joined "Bea Game &lt;run&gt;" and organizes "E2E Mine &lt;run&gt;". User A's other games may also be listed: the test only looks for these two. Home only builds the cards on the screen, so the test scrolls Home's list to each card and section header before checking or clicking it.
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
     | 1. User opens the Home screen. | Click the "Home" tab in the bottom bar. |
-    | 2. System lists the games the user joined and the games they organise, each in its own section. | Wait until the "E2E Chat" card is on the screen.<br>Check that "Joined Games" is on the screen.<br>Check that the "E2E Chat" card and the "E2E Organized" card showing "1/10" are on the screen.<br>Click the button "Collapse Joined Games".<br>Check that the "E2E Chat" card is not on the screen and the "E2E Organized" card is.<br>Click the button "Expand Joined Games".<br>Click the button "Collapse Organized Games".<br>Check that the "E2E Organized" card is not on the screen and the "E2E Chat" card is.<br>Click the button "Expand Organized Games". |
-    | 3. User selects a game. | Click the "E2E Organized" card. |
-    | 4. System opens the game's details. | Wait until "Organized by you" is on the screen.<br>Check that "E2E Organized" is on the screen. |
+    | 2. System lists the games the user joined and the games they organise, each in its own section. | Wait until the "Bea Game &lt;run&gt;" card is in Home's list.<br>Check that "Joined Games" is on the screen.<br>Check that the "Bea Game &lt;run&gt;" card and the "E2E Mine &lt;run&gt;" card showing "1/10" are on the screen.<br>Click the button "Collapse Joined Games".<br>Check that the "Bea Game &lt;run&gt;" card is gone and the "E2E Mine &lt;run&gt;" card is on the screen.<br>Click the button "Expand Joined Games".<br>Click the button "Collapse Organized Games".<br>Check that the "E2E Mine &lt;run&gt;" card is gone and the "Bea Game &lt;run&gt;" card is on the screen.<br>Click the button "Expand Organized Games". |
+    | 3. User selects a game. | Click the "E2E Mine &lt;run&gt;" card. |
+    | 4. System opens the game's details. | Wait until "Organized by you" is on the screen.<br>Check that "E2E Mine &lt;run&gt;" is on the screen.<br>Click the button "Back". |
 
-- **Use Case: Leave Game (Use Case 26, second part of test `MyGamesTest.myGames_viewUpcomingGamesThenLeaveOne`)**
+- **Use Cases: Send Message (5) and Receive Message (7) in the game's chat (in `discoverJoinChatAndLeave_withUserB`)**
 
-  Leave Game has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps follow View Upcoming Games in the same test, starting on "E2E Organized"'s details.
+  These use cases cover both friend chat and game chat, which use the same chat screen. `FriendSystemTest` tests them in a friend chat, with View Messages (6) and formal Use Case 1's failure scenarios 5a and 6a. This part checks what is particular to a game's chat: opening it from the game, and a message from another player of the game arriving live. Each run's message has the time in it (`E2E hello <run>`), so it can't be mistaken for an earlier run's.
 
-  - **Before the tests:**
-    - **Test data:** "E2E Leave", which User A has joined and which hasn't started, see [Test data for the game discovery and game chat tests](#4232-game-discovery-and-game-chat-tests).
-
-  - **Expected Behaviors:**
+  - **Expected Behaviors, Send Message (Use Case 5, formal Use Case 1):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Player opens a game they joined. | Click the button "Back" to return to Home.<br>Wait until the "E2E Leave" card is on the screen, and click it. |
-    | 2. Player selects "Leave Game". | Click the button "Leave Game". |
-    | 3. System asks the Player to confirm. | Check that "Leave this game?" and "You'll give up your spot in E2E Leave and the organizer will be notified. To play again you'll need to send a new join request." are on the screen. |
-    | 3a. Player chooses "Stay". | Click the button "Stay" in the dialog. |
-    | 3a1. System closes the dialog and the Player stays in the game. | Check that "Leave this game?" is not on the screen.<br>Check that the button "Leave Game" is on the screen. |
-    | 4. Player confirms. | Click the button "Leave Game", then the button "Leave Game" in the dialog. |
-    | 5. System removes the Player from the game, notifies the organiser, and goes back to Home, where the game is no longer listed. | Wait until "Joined Games" is on the screen.<br>Wait until the "E2E Leave" card is not on the screen.<br>Check that the "E2E Chat" card is on the screen. |
-
-  - **Test Logs:**
-    ```
-    To be added once the test passes on User A's emulator.
-    ```
-
-#### 4.2.4.3. Chat (`GameChatTest`)
-
-- **Use Cases: Receive Message (7) and Send Message (5) in a game chat, test `GameChatTest.gameChat_receivesAndSendsMessages`**
-
-  These use cases cover both friend chat and game chat, which use the same chat screen. `FriendSystemTest.test3ChatWithFriend` tests them in a friend chat, with View Messages (6) and formal Use Case 1's failure scenarios 5a and 6a. This test checks what is particular to a game's chat: opening it from the game, and messages coming from, and reaching, another player of the game. The test opens the chat once: click the "Home" tab, click the "E2E Chat" card, click the button "Open Chat", wait until "E2E bring a ball please" and "E2E hello from the organizer" are on the screen and "Connecting..." isn't, and check that the text field "Message" is on the screen.
-
-  - **Before the tests:**
-    - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
-    - **Test data:** "E2E Chat", joined by User A, with two earlier messages from "Olive Organizer", and the organizer's token, made by the helper, see [Test data for the game discovery and game chat tests](#4232-game-discovery-and-game-chat-tests).
-    - **Messages:** each run's messages have the time in them (`E2E live from the organizer <time>`, `E2E sent by the player <time>`), so one run's message can't be mistaken for an earlier one.
+    | 1–4. User opens the game's chat room (in place of selecting a friend). | Scroll Home's list to the "Bea Game &lt;run&gt;" card, and click it.<br>Click the button "Open Chat".<br>Wait until "Connecting..." is not on the screen. |
+    | 5. User types a message and clicks "Send". | Input "E2E hello &lt;run&gt;" in the text field "Message".<br>Check that the button "Send message" is enabled, and click it. |
+    | 6. System sends the message to the other members. | Wait until "E2E hello &lt;run&gt;" is on the screen.<br>Check that the button "Send message" is disabled again, since the text field is empty. |
 
   - **Expected Behaviors, Receive Message (Use Case 7):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. Another member sends a message while the user has the game's chat open. | Open the "E2E Chat" chat and keep it open.<br>As the organizer, send "E2E live from the organizer &lt;time&gt;" to the chat over the chat WebSocket, and wait for the server's `new_message` answer. |
-    | 2. System shows the new message right away, from that member. | Without leaving the chat, wait until "E2E live from the organizer &lt;time&gt;" is on the screen.<br>Check that it is below "E2E bring a ball please".<br>Check that the sender name "Olive Organizer" is shown at least three times, once on each of the organizer's messages. |
-
-  - **Expected Behaviors, Send Message (Use Case 5, formal Use Case 1, in the chat that's open):**
-
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1–4. User opens the game's chat room (in place of selecting a friend). | (The "E2E Chat" chat is open.) |
-    | 5. User types a message and clicks "Send". | Input "E2E sent by the player &lt;time&gt;" in the text field "Message".<br>Check that the button "Send message" is enabled, and click it. |
-    | 6. System sends the message to the other members. | Wait until "E2E sent by the player &lt;time&gt;" is on the screen.<br>Check that the button "Send message" is disabled again, since the text field is empty.<br>As the organizer, read the chat's messages (`GET /api/chats/{chatId}/messages`) until they include "E2E sent by the player &lt;time&gt;". |
+    | 1. Another member sends a message while the user has the game's chat open. | Keep the chat open.<br>(User B sends any message in the game's chat, step B6.) |
+    | 2. System shows the new message right away, from that member. | Without leaving the chat, wait until a message with the sender name "Bea Tester" is on the screen, below "E2E hello &lt;run&gt;".<br>Click the button "Back". |
 
     A game chat's push notification, when the chat isn't open, works the same way as a friend chat's. The front-end tests don't check either one; the back-end tests check that it is sent (`send_message`, section 2.1).
 
-  - **Test Logs:**
+- **Use Case: Leave Game (Use Case 26, in `discoverJoinChatAndLeave_withUserB`)**
+
+  Leave Game has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run on "Bea Game &lt;run&gt;"'s details, right after the chat.
+
+  - **Expected Behaviors:**
+
+    | **Scenario Steps** | **Test Case Steps** |
+    | ------------------ | ------------------- |
+    | 1. Player opens a game they joined. | (The chat's "Back" returned to "Bea Game &lt;run&gt;"'s details.) |
+    | 2. Player selects "Leave Game". | Click the button "Leave Game". |
+    | 3. System asks the Player to confirm. | Check that "Leave this game?" and "You'll give up your spot in Bea Game &lt;run&gt; and the organizer will be notified. To play again you'll need to send a new join request." are on the screen. |
+    | 3a. Player chooses "Stay". | Click the button "Stay" in the dialog. |
+    | 3a1. System closes the dialog and the Player stays in the game. | Check that "Leave this game?" is not on the screen.<br>Check that the button "Leave Game" is on the screen. |
+    | 4. Player confirms. | Click the button "Leave Game", then the button "Leave Game" in the dialog. |
+    | 5. System removes the Player from the game, notifies the organiser, and goes back to Home, where the game is no longer listed. | Wait until "Joined Games" is on the screen.<br>Wait until the "Bea Game &lt;run&gt;" card is not on the screen. |
+
+  - **Test Logs (`discoverJoinChatAndLeave_withUserB`):**
     ```
-    To be added once the tests pass on User A's emulator.
+    To be added once the test passes on User A's emulator.
     ```
 
-#### 4.2.4.4. Friend System (`FriendSystemTest`)
+#### 4.2.6.3. Friend System (`FriendSystemTest`)
 
-`FriendSystemTest` has three tests, each covering the use cases that follow on from each other in the app:
+`FriendSystemTest` has one test, `friendSystem_searchRequestAnswerAndChat`, which runs the Friend System's use cases in the order they follow on from each other in the app, with User B's steps between them:
 
-| **Test** | **Use cases, in the order the test runs them** |
-| -------- | ---------------------------------------------- |
-| `test1SearchAndSendFriendRequest` | Search Users (with 3a), then Send Friend Request |
-| `test2AnswerFriendRequests` | Send Friend Request 3a, then Decline Friend Request, then Accept Friend Request |
-| `test3ChatWithFriend` | Send Friend Message steps 1–4 (opening the chat), View Friend Messages, Receive Friend Message, the rest of Send Friend Message (with 5a and 6a), then Remove Friend |
+| **Order** | **Use case** | **User B's step after it** |
+| --------- | ------------ | -------------------------- |
+| 1 | Search Users (with 3a) | |
+| 2 | Send Friend Request | B1: decline User A's request, then send one back |
+| 3 | Send Friend Request 3a | |
+| 4 | Decline Friend Request | B2: send a request again |
+| 5 | Accept Friend Request | |
+| 6 | Send Friend Message (with 5a and 6a) | B3: send a message in the chat |
+| 7 | Receive Friend Message | |
+| 8 | View Friend Messages | |
+| 9 | Remove Friend | |
 
-The tests don't depend on each other: each one starts from the same freshly saved data, see [Friend System Tests](#4231-friend-system-tests). None of them needs User B: the other users are test users the tests save, and the one that has to act live, Charlie Chatter in `test3ChatWithFriend`, is driven by the test through the server. Every test needs User A signed in on the emulator that runs it, on the main screen, and the helper `scripts/run-e2e-user-b` running in Terminal 2 (see [Running the Tests](#422-running-the-tests)). The sections below are one per use case, as the course's format asks.
+- **Before the tests:**
+  - **User A (automated):** signed in on the emulator that runs the test, on the main screen.
+  - **User B (manual):** signed in as "Bea Tester" on the second device, and `scripts/run-e2e-user-b` running in Terminal 2, see [Setting Up User B](#422-setting-up-user-b).
+  - **Friendship:** before the app starts, User A's API calls make User A and User B not friends, with no request between them, see [Test Data](#425-test-data). If an earlier run that stopped part way left a request from User A, the test first shows step B0, which asks User B to decline it. The test ends by removing User B as a friend, which also deletes their chat, so each run's chat starts empty.
+  - **Messages:** each run's messages have the time in them (`E2E hello <run>`, `E2E offline <run>`), so a message can't be mistaken for one from an earlier run.
 
-- **Use Case: Search Users (Use Case 4 of the Friend System, first part of `FriendSystemTest.test1SearchAndSendFriendRequest`)**
+- **Use Case: Search Users (Use Case 4 of the Friend System)**
 
   Search Users has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
-
-  - **Before the tests:**
-    - **Test data:** "Sasha Seeker", who is nobody to User A, see [Test data for the Friend System tests](#4231-friend-system-tests). No other user has this name.
 
   - **Expected Behaviors:**
 
@@ -1466,158 +1421,125 @@ The tests don't depend on each other: each one starts from the same freshly save
     | ------------------ | ------------------- |
     | 1. User selects "Friends" in the navigation bar. | Click the "Friends" tab in the bottom bar. |
     | 2. System displays the Friends screen with a search field and the user's friends. | Check that the text "Friends" is on the screen.<br>Check that a text field with the placeholder "Search by name" is on the screen.<br>Check that "Your Friends" is on the screen. |
-    | 3. User types a name in the search field. | Input "Sasha Seeker" in the text field "Search by name". |
-    | 4. System displays the matching users, best match first. | Wait until a card with the text "Sasha Seeker" is on the screen.<br>Check that the "Sasha Seeker" card is the first result. |
+    | 3. User types a name in the search field. | Input "Bea Tester" in the text field "Search by name". |
+    | 4. System displays the matching users, best match first. | Wait until a card with the text "Bea Tester" is on the screen.<br>Check that the "Bea Tester" card is the first result. |
     | 3a. No user matches the name. | Clear the text field.<br>Input "Zqxv Wjkplm" in the text field "Search by name". |
     | 3a1. System displays a message saying nobody was found. | Wait until the text "No one found with that name." is on the screen.<br>Check that there are no person cards on the screen. |
     | 5. User clears the search. | Click the button "Clear search" (the × in the search field). |
-    | 6. System shows the user's friends again. | Check that "Your Friends" is on the screen.<br>Check that the "Sasha Seeker" card is not on the screen. |
+    | 6. System shows the user's friends again. | Check that "Your Friends" is on the screen.<br>Check that the "Bea Tester" card is not on the screen. |
 
-- **Use Case: Send Friend Request (Use Case 5 of the Friend System; main success scenario in the second part of `FriendSystemTest.test1SearchAndSendFriendRequest`, failure scenario 3a in the first part of `FriendSystemTest.test2AnswerFriendRequests`)**
+- **Use Case: Send Friend Request (Use Case 5 of the Friend System)**
 
   Send Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does.
 
-  - **Before the tests:**
-    - **Test data:** "Riley Recipient", nobody to User A, for the main success scenario, and "Dana Asker", who has sent User A a friend request, for 3a, see [Test data for the Friend System tests](#4231-friend-system-tests).
-    - **Not checked here:** step 5's notification to the other user, since Riley Recipient has no phone. The back-end tests check it (`POST /api/friends/requests`, section 2.1).
-
-  - **Expected Behaviors, main success scenario (after Search Users, in `test1SearchAndSendFriendRequest`):**
+  - **Expected Behaviors, main success scenario (after Search Users):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
     | 1. User selects "Friends" in the navigation bar. | (The Friends screen is open after Search Users.) |
-    | 2. User searches for the person by name. | Input "Riley Recipient" in the text field "Search by name".<br>Wait until a card with the text "Riley Recipient" is on the screen. |
-    | 3. System shows the person with a button to add them. | Check that the "Riley Recipient" card has a button labelled "Add". |
-    | 4. User selects "Add". | Click the button labelled "Add" on the "Riley Recipient" card. |
-    | 5. System sends the request, shows it as sent, and notifies the other user. | Wait until the "Riley Recipient" card shows "Request Sent".<br>Check that the "Riley Recipient" card has no button labelled "Add".<br>Click the button "Clear search", then input "Riley Recipient" in the text field "Search by name".<br>Check that the "Riley Recipient" card still shows "Request Sent". |
+    | 2. User searches for the person by name. | Input "Bea Tester" in the text field "Search by name".<br>Wait until a card with the text "Bea Tester" is on the screen. |
+    | 3. System shows the person with a button to add them. | Check that the "Bea Tester" card has a button labelled "Add". |
+    | 4. User selects "Add". | Click the button labelled "Add" on the "Bea Tester" card. |
+    | 5. System sends the request, shows it as sent, and notifies the other user. | Wait until the "Bea Tester" card shows "Request Sent".<br>Check that the "Bea Tester" card has no button labelled "Add".<br>Click the button "Clear search", then input "Bea Tester" in the text field "Search by name".<br>Check that the "Bea Tester" card still shows "Request Sent".<br>(User B declines the request and sends one back, step B1.) |
 
     The app never shows "Add" while a request is pending, so the server's "already requested" answer can't be reached from the screen. Step 5's second search, which still shows "Request Sent", covers that state.
 
-  - **Test Logs (`test1SearchAndSendFriendRequest`):**
-    ```
-    To be added once the test passes on User A's emulator.
-    ```
-
-  - **Expected Behaviors, 3a (start of `test2AnswerFriendRequests`):**
+  - **Expected Behaviors, 3a (after step B1):**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1–2. User selects "Friends" and searches for the person by name. | Click the "Friends" tab in the bottom bar.<br>Input "Dana Asker" in the text field "Search by name".<br>Wait until a card with the text "Dana Asker" is on the screen. |
-    | 3a. The other person already sent the user a request. | (Dana Asker's request to User A is saved before the test.)<br>Wait until the "Dana Asker" card shows "Sent you a request". |
-    | 3a1. System shows that the person already sent a request instead of the "Add" button, and lets the user answer it. | Check that the "Dana Asker" card has no button labelled "Add".<br>Click "Sent you a request" on the "Dana Asker" card.<br>Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Dana Asker" is on the screen.<br>Check that the request has buttons labelled "Accept" and "Decline". |
+    | 1–2. User selects "Friends" and searches for the person by name. | Input "Bea Tester" in the text field "Search by name".<br>Wait until a card with the text "Bea Tester" is on the screen. |
+    | 3a. The other person already sent the user a request. | Search again every second until the "Bea Tester" card shows "Sent you a request", which happens once User B has done step B1. |
+    | 3a1. System shows that the person already sent a request instead of the "Add" button, and lets the user answer it. | Check that the "Bea Tester" card has no button labelled "Add".<br>Click "Sent you a request" on the "Bea Tester" card.<br>Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Bea Tester" is on the screen.<br>Click the button "Back". |
 
-- **Use Case: Decline Friend Request (Use Case 7 of the Friend System, second part of `FriendSystemTest.test2AnswerFriendRequests`)**
+- **Use Case: Decline Friend Request (Use Case 7 of the Friend System)**
 
-  Decline Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps follow Send Friend Request's 3a in the same test, with Dana Asker's request. The only failure the app handles, a request that was already answered by the time it is declined, can't be caused from the screen, since the app has no way to withdraw a request.
-
-  - **Before the tests:**
-    - **Test data:** "Dana Asker", with a pending friend request to User A, see [Test data for the Friend System tests](#4231-friend-system-tests).
+  Decline Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps follow Send Friend Request's 3a, with User B's request from step B1. The only failure the app handles, a request that was already answered by the time it is declined, can't be caused from the screen, since the app has no way to withdraw a request.
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. User opens their friend requests. | Click the button "Back" to leave the Friend Requests screen 3a opened.<br>Click the "Notifications" tab in the bottom bar.<br>Click "Friend requests". |
-    | 2. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Dana Asker" is on the screen.<br>Check that the request has buttons labelled "Accept" and "Decline". |
-    | 3. User selects "Decline". | Click the button labelled "Decline" on the request from "Dana Asker". |
-    | 4. System removes the request, and the two users don't become friends. | Wait until the request from "Dana Asker" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen, without a "Dana Asker" card.<br>Input "Dana Asker" in the text field "Search by name", and check that the "Dana Asker" card has a button labelled "Add". |
+    | 1. User opens their friend requests. | Click the "Notifications" tab in the bottom bar.<br>Click "Friend requests". |
+    | 2. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Bea Tester" is on the screen.<br>Check that the request has buttons labelled "Accept" and "Decline". |
+    | 3. User selects "Decline". | Click the button labelled "Decline" on the request from "Bea Tester". |
+    | 4. System removes the request, and the two users don't become friends. | Wait until the request from "Bea Tester" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen, without a "Bea Tester" card.<br>Input "Bea Tester" in the text field "Search by name", and check that the "Bea Tester" card has a button labelled "Add".<br>(User B sends a request again, step B2.) |
 
-- **Use Case: Accept Friend Request (Use Case 6 of the Friend System, last part of `FriendSystemTest.test2AnswerFriendRequests`)**
+- **Use Case: Accept Friend Request (Use Case 6 of the Friend System)**
 
-  Accept Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps follow Decline Friend Request in the same test.
-
-  - **Before the tests:**
-    - **Test data:** "Avery Asker", with a pending friend request to User A, see [Test data for the Friend System tests](#4231-friend-system-tests).
-    - **Not checked here:** step 5's notification to the other user, since Avery Asker has no phone. The back-end tests check it (`PATCH /api/friends/requests/{requestId}`, section 2.1).
+  Accept Friend Request has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps follow Decline Friend Request.
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. The other person sends the user a friend request. | (Avery Asker's request to User A is saved before the test.) |
+    | 1. The other person sends the user a friend request. | (User B sends a request, step B2.)<br>Search for "Bea Tester" every second until the card shows "Sent you a request". |
     | 2. User opens their friend requests. | Click the "Notifications" tab in the bottom bar.<br>Click "Friend requests". |
-    | 3. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Avery Asker" is on the screen.<br>Check that the request has a button labelled "Decline". |
-    | 4. User selects "Accept". | Click the button labelled "Accept" on the request from "Avery Asker". |
-    | 5. System removes the request, makes the two users friends, and notifies the other user. | Wait until the request from "Avery Asker" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen.<br>Wait until an "Avery Asker" card is on the screen. |
+    | 3. System lists the requests waiting for an answer, each with "Accept" and "Decline". | Check that the text "Friend Requests" is on the screen.<br>Wait until a request from "Bea Tester" is on the screen.<br>Check that the request has a button labelled "Decline". |
+    | 4. User selects "Accept". | Click the button labelled "Accept" on the request from "Bea Tester". |
+    | 5. System removes the request, makes the two users friends, and notifies the other user. | Wait until the request from "Bea Tester" is no longer on the screen.<br>Click the "Friends" tab in the bottom bar, and click the button "Clear search" if a search is shown.<br>Check that "Your Friends" is on the screen.<br>Wait until a "Bea Tester" card is on the screen. |
 
-  - **Test Logs (`test2AnswerFriendRequests`):**
-    ```
-    To be added once the test passes on User A's emulator.
-    ```
+    The notifications to the other user, in Send Friend Request's step 5 and Accept Friend Request's step 5, show on User B's device, which the test can't see. The back-end tests check they are sent (`POST /api/friends/requests` and `PATCH /api/friends/requests/{requestId}`, section 2.1).
 
-- **Use Case: Send Friend Message (Use Case 9 of the Friend System, formal Use Case 1, in `FriendSystemTest.test3ChatWithFriend`)**
+- **Use Case: Send Friend Message (Use Case 9 of the Friend System, formal Use Case 1)**
 
-  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 1). The test runs steps 1 to 4 first, which open the chat, then View Friend Messages and Receive Friend Message in that chat, then steps 5 to 6a1 below.
+  The scenario steps come from the formal specification (Requirements and Design section 3.5, Use Case 1). These steps follow Accept Friend Request, on the Friends screen with User B as a friend.
 
-  - **Before the tests:**
-    - **Test data:** "Charlie Chatter", User A's friend, with their chat, see [Test data for the Friend System tests](#4231-friend-system-tests).
-    - **User A's messages:** each run sends messages with the time in them (`E2E hello <time>`, `E2E offline <time>`), so a message can't be mistaken for one from an earlier run.
-    - **No connection (6a):** the 6a steps turn the phone's Wi-Fi and mobile data off with UI Automator (`svc wifi disable`, `svc data disable`), and back on before trying again, waiting for the phone and the chat to reconnect. They are also turned back on after the test if it fails.
-    - **Not checked here:** that Charlie Chatter receives the message, since Charlie has no phone. The back-end tests check the message reaches the chat's other members (`send_message`, section 2.1), and Receive Friend Message checks a message arriving on a phone.
+  - **No connection (6a):** the 6a steps turn the phone's Wi-Fi and mobile data off with UI Automator (`svc wifi disable`, `svc data disable`), and back on before trying again, waiting for the phone and the chat to reconnect. They are also turned back on after the test if it fails.
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. User selects "Friends". | Click the "Friends" tab in the bottom bar. |
-    | 2. System displays the list of the user's friends. | Check that "Your Friends" is on the screen.<br>Wait until a "Charlie Chatter" card is on the screen. |
-    | 3. User selects a friend. | Click the "Charlie Chatter" card. |
-    | 4. System opens the chat with that friend. | Wait until the title "Charlie Chatter" is on the screen.<br>Check that a text field with the placeholder "Message" is on the screen.<br>Check that the button "Send message" is on the screen.<br>(View Friend Messages and Receive Friend Message run here.) |
+    | 1. User selects "Friends". | (The Friends screen is open after Accept Friend Request.) |
+    | 2. System displays the list of the user's friends. | Check that "Your Friends" and the "Bea Tester" card are on the screen. |
+    | 3. User selects a friend. | Click the "Bea Tester" card. |
+    | 4. System opens the chat with that friend. | Wait until the title "Bea Tester" is on the screen.<br>Check that a text field with the placeholder "Message" is on the screen.<br>Check that the button "Send message" is on the screen. |
     | 5a. User clicked "Send" without typing a message. | Check that the button "Send message" is disabled.<br>Input "   " (only spaces) in the text field "Message".<br>Check that the button "Send message" is still disabled. |
-    | 5a1. System does not send anything and keeps the chat open. | Check that the title "Charlie Chatter" is still on the screen. |
-    | 5. User types a message and clicks "Send". | Clear the text field "Message", then input "E2E hello &lt;time&gt;".<br>Check that the button "Send message" is enabled.<br>Click the button "Send message". |
-    | 6. System sends the message to the friend | Check that the text field "Message" is empty again.<br>Wait until "E2E hello &lt;time&gt;" is on the screen and no message shows "Sending...". |
-    | 6a. The message could not be sent (e.g. no internet connection). | Turn the phone's Wi-Fi and mobile data off.<br>Wait until "Connecting..." or "Couldn't reach the server, try again" is on the screen.<br>Input "E2E offline &lt;time&gt;" in the text field "Message" and click the button "Send message". |
-    | 6a1. System displays a message saying the message could not be sent and lets the user try again. | Wait until the text "Not sent, check your connection. Tap to try again." is on the screen.<br>Turn Wi-Fi and mobile data back on, and wait for the phone to be online.<br>Wait until neither "Connecting..." nor "Couldn't reach the server, try again" is on the screen.<br>Click "Not sent, check your connection. Tap to try again.".<br>Wait until "E2E offline &lt;time&gt;" is on the screen and no message shows "Sending...".<br>Check that "Not sent, check your connection. Tap to try again." is no longer on the screen. |
+    | 5a1. System does not send anything and keeps the chat open. | Check that the title "Bea Tester" is still on the screen. |
+    | 5. User types a message and clicks "Send". | Clear the text field "Message", then input "E2E hello &lt;run&gt;".<br>Check that the button "Send message" is enabled.<br>Click the button "Send message". |
+    | 6. System sends the message to the friend | Check that the text field "Message" is empty again.<br>Wait until "E2E hello &lt;run&gt;" is on the screen and no message shows "Sending...". |
+    | 6a. The message could not be sent (e.g. no internet connection). | Turn the phone's Wi-Fi and mobile data off.<br>Wait until "Connecting..." or "Couldn't reach the server, try again" is on the screen.<br>Input "E2E offline &lt;run&gt;" in the text field "Message" and click the button "Send message". |
+    | 6a1. System displays a message saying the message could not be sent and lets the user try again. | Wait until the text "Not sent, check your connection. Tap to try again." is on the screen.<br>Turn Wi-Fi and mobile data back on, and wait for the phone to be online.<br>Wait until neither "Connecting..." nor "Couldn't reach the server, try again" is on the screen.<br>Click "Not sent, check your connection. Tap to try again.".<br>Wait until "E2E offline &lt;run&gt;" is on the screen and no message shows "Sending...".<br>Check that "Not sent, check your connection. Tap to try again." is no longer on the screen. |
 
-- **Use Case: View Friend Messages (Use Case 10 of the Friend System, in `FriendSystemTest.test3ChatWithFriend`)**
+- **Use Case: Receive Friend Message (Use Case 11 of the Friend System)**
 
-  View Friend Messages has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run right after Send Friend Message's step 4 has opened the chat.
+  Receive Friend Message has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run right after Send Friend Message, in the same open chat, and check a message arriving live.
 
-  - **Before the tests:**
-    - **Test data:** "Charlie Chatter", User A's friend, with their chat holding "E2E hi from Charlie" from Charlie and then "E2E hi back" from User A, see [Test data for the Friend System tests](#4231-friend-system-tests).
-
-  - **Expected Behaviors:**
-
-    | **Scenario Steps** | **Test Case Steps** |
-    | ------------------ | ------------------- |
-    | 1. User opens the chat with a friend. | (Send Friend Message's steps 1 to 4 have opened the chat with "Charlie Chatter".) |
-    | 2. System shows the earlier messages, oldest at the top and newest at the bottom, each with who sent it. | Wait until "E2E hi from Charlie" and "E2E hi back" are on the screen.<br>Check that the sender name "Charlie Chatter" is shown once, on Charlie's message.<br>Check that "E2E hi from Charlie" is above "E2E hi back". |
-
-- **Use Case: Receive Friend Message (Use Case 11 of the Friend System, in `FriendSystemTest.test3ChatWithFriend`)**
-
-  Receive Friend Message has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run right after View Friend Messages, in the same open chat, and check a message arriving live. A message saved straight to the database never reaches an open chat, so the test sends Charlie Chatter's message through the server's chat WebSocket, as Charlie's phone would.
-
-  - **Before the tests:**
-    - **Charlie's message:** sent by the test with a token the helper makes for Charlie (`TOKEN FOR: e2e-friend-charlie`), see [Test Data](#423-test-data). Each run's message has the time in it (`E2E live from Charlie <time>`), so it can't be mistaken for one from an earlier run.
-    - **Not checked here:** the push notification for a message that arrives while the chat isn't open. The back-end tests check that it is sent (`send_message`, section 2.1).
+  - **Not checked here:** the push notification for a message that arrives while the chat isn't open. The back-end tests check that it is sent (`send_message`, section 2.1).
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. The friend sends the user a message while the user has the chat open. | Wait until neither "Connecting..." nor "Couldn't reach the server, try again" is on the screen.<br>As Charlie Chatter, send "E2E live from Charlie &lt;time&gt;" to the chat over the chat WebSocket, and wait for the server's `new_message` answer. |
-    | 2. System shows the new message right away, from that friend. | Without leaving the chat, wait until "E2E live from Charlie &lt;time&gt;" is on the screen.<br>Check that it is below "E2E hi back".<br>Check that the sender name "Charlie Chatter" is shown twice, on Charlie's earlier message and on the new one.<br>Check that the title "Charlie Chatter" is still on the screen. |
+    | 1. The friend sends the user a message while the user has the chat open. | Keep the chat open.<br>(User B sends any message in the chat, step B3.) |
+    | 2. System shows the new message right away, from that friend. | Without leaving the chat, wait until a message with the sender name "Bea Tester" is on the screen.<br>Check that the title "Bea Tester" is still on the screen. |
 
-    Send Friend Message's steps 5 to 6a1 then run in the same chat.
+- **Use Case: View Friend Messages (Use Case 10 of the Friend System)**
 
-- **Use Case: Remove Friend (Use Case 12 of the Friend System, last part of `FriendSystemTest.test3ChatWithFriend`)**
-
-  Remove Friend has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run last in the test, after Send Friend Message's 6a1.
-
-  - **Before the tests:**
-    - **Test data:** "Charlie Chatter", User A's friend, see [Test data for the Friend System tests](#4231-friend-system-tests).
+  View Friend Messages has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps reopen the chat after Receive Friend Message, which now holds User A's two messages and then User B's.
 
   - **Expected Behaviors:**
 
     | **Scenario Steps** | **Test Case Steps** |
     | ------------------ | ------------------- |
-    | 1. User opens a friend's options and selects "Remove friend". | Click the button "Back" to return from the chat to the Friends screen.<br>Wait until the "Charlie Chatter" card is on the screen.<br>Click the button "More options for Charlie Chatter", then "Remove friend". |
-    | 2. System asks the user to confirm. | Check that the text "Remove Charlie Chatter?" is on the screen. |
+    | 1. User opens the chat with a friend. | Click the button "Back".<br>Wait until the "Bea Tester" card is on the screen, and click it. |
+    | 2. System shows the earlier messages, oldest at the top and newest at the bottom, each with who sent it. | Wait until "E2E offline &lt;run&gt;" is on the screen.<br>Check that "E2E hello &lt;run&gt;" is above "E2E offline &lt;run&gt;".<br>Wait until a message with the sender name "Bea Tester" is on the screen below "E2E offline &lt;run&gt;". |
+
+- **Use Case: Remove Friend (Use Case 12 of the Friend System)**
+
+  Remove Friend has no formal use case specification in Requirements and Design section 3.5, so the scenario steps below describe what the app does. These steps run last in the test.
+
+  - **Expected Behaviors:**
+
+    | **Scenario Steps** | **Test Case Steps** |
+    | ------------------ | ------------------- |
+    | 1. User opens a friend's options and selects "Remove friend". | Click the button "Back" to return from the chat to the Friends screen.<br>Wait until the "Bea Tester" card is on the screen.<br>Click the button "More options for Bea Tester", then "Remove friend". |
+    | 2. System asks the user to confirm. | Check that the text "Remove Bea Tester?" is on the screen. |
     | 3. User confirms. | Click the button "Remove". |
-    | 4. System ends the friendship and removes the friend from the list. | Wait until the "Charlie Chatter" card is no longer on the screen.<br>Search for "Charlie Chatter" and check that the card shows the button "Add". |
+    | 4. System ends the friendship and removes the friend from the list. | Wait until the "Bea Tester" card is no longer on the screen.<br>Search for "Bea Tester" and check that the card shows the button "Add". |
 
-  - **Test Logs (`test3ChatWithFriend`):**
+  - **Test Logs (`friendSystem_searchRequestAnswerAndChat`):**
     ```
     To be added once the test passes on User A's emulator.
     ```
