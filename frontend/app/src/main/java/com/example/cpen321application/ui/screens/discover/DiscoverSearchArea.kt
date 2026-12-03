@@ -19,7 +19,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +29,7 @@ import com.example.cpen321application.ui.components.CardRow
 import com.example.cpen321application.ui.theme.SportsOnSurface
 import com.example.cpen321application.ui.theme.SportsOnSurfaceVariant
 import com.example.cpen321application.ui.theme.SportsOutlineVariant
+import com.example.cpen321application.ui.theme.SportsPin
 import com.example.cpen321application.ui.theme.SportsPrimary
 import com.google.android.gms.maps.GoogleMapOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
@@ -76,7 +76,7 @@ internal fun SearchArea(
             )
         }
         CardRow {
-            Icon(imageVector = Icons.Filled.Place, contentDescription = null, tint = Color(0xFFD93025))
+            Icon(imageVector = Icons.Filled.Place, contentDescription = null, tint = SportsPin)
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = "Showing games near", color = SportsOnSurfaceVariant, fontSize = 12.sp)
                 Text(
