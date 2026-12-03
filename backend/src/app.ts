@@ -33,7 +33,7 @@ export function createApp(): Express {
     res.json({ status: 'ok' });
   });
 
-  // any route not matched above is answered 404 Not Found
+  // any route not matched above is answered 404-Not Found
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not Found' });
   });
