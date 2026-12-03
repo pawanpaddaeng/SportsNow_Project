@@ -8,6 +8,7 @@
 | _18-Nov-2026_ | Section 3 | Added the CP3 manual code review: the review we wrote of MatchMarket, the review MatchMarket wrote of SportsNow, and what we changed in response, up to commit `9a2d507`. Both reports are in `documentation/res/`. |
 | _2-Dec-2026_ | Section 3.3 | The FCM token finding (C1) is fixed, so it moved from the findings not acted on to the actions taken. |
 | _2-Dec-2026_ | Section 3.3 | The Geocoding finding (Codacy 3.1) now says the deprecated `getFromLocation` call was removed too, not kept with its warning. |
+| _3-Dec-2026_ | Section 3.3 | Brought the findings not acted on up to commit `73be059`. The Game edge-case tests, the Testing.md hash, coverage and logs, and the Codacy screenshots are done, so they moved to the actions taken. The Discover timeout and user search are still open, and the only Game tests left are a mocked `removePlayer` test and a `completeGame` database failure. |
 
 ---
 
@@ -107,7 +108,7 @@ MatchMarket also scored against the CP2 scope. The NFR score of 0 only records t
 
 ### 3.3. Actions Taken in Response to the Review
 
-Up to commit [`9a2d507`](https://github.com/pawanpaddaeng/SportsNow_Project/commit/9a2d5079786c71c4ed5e68b18b0af7f25217f4ab) on `main`.
+Up to commit [`73be059`](https://github.com/pawanpaddaeng/SportsNow_Project/commit/73be05991f0d477f5b2df2c88756525c3b096936) on `main`.
 
 | **Finding** | **Action Taken** | **Commit / Location in Git** |
 | ----------- | ---------------- | ---------------------------- |
@@ -124,14 +125,14 @@ Up to commit [`9a2d507`](https://github.com/pawanpaddaeng/SportsNow_Project/comm
 | `@Suppress("DEPRECATION")` at `game/location/Geocoding.kt:51` (Codacy 3.1) | Removed, along with the deprecated call it hid. The app now only uses the listener version of `getFromLocation`, added in Android 13. Android 12 and older (our `minSdk` is 26) have no other geocoding call, so there the picked spot is shown as "Dropped pin" with its coordinates. | [`frontend/app/src/main/java/com/example/cpen321application/game/location/Geocoding.kt`](../frontend/app/src/main/java/com/example/cpen321application/game/location/Geocoding.kt) |
 | Signing out doesn't unregister the phone's FCM token (C1) | Signing out, or a session ending, now deletes the phone's token with `FirebaseMessaging.deleteToken()`. The server already removes a token from `device_tokens` when Firebase rejects a push to it, so no new route is needed, and it works without a valid session. Signing in again waits for the deletion, then registers a new token. If the deletion fails (e.g. no connection), the next app launch without a session tries again, and the app doesn't show pushes it receives while nobody is signed in. Until the deletion succeeds, Android can still show pushes by itself while the app is in the background. | [`NotificationRegistration.kt`](../frontend/app/src/main/java/com/example/cpen321application/user/NotificationRegistration.kt) (`unregister`), [`AppState.kt`](../frontend/app/src/main/java/com/example/cpen321application/navigation/state/AppState.kt) (`returnToSignIn`), [`PushNotificationService.kt`](../frontend/app/src/main/java/com/example/cpen321application/core/notifications/PushNotificationService.kt) |
 
-- **Findings not acted on yet.** At commit `9a2d507` these are still open:
+| Missing Game edge-case tests: `createGame` validation, `removePlayer` errors, and `completeGame`'s `not_started` and `completed` (Tests 2.1, 2.5) | `createGame` now has 22 validation tests, one bad field at a time, each checking nothing was saved. `removePlayer` rejects a bad game or user id (400), a non-organiser (403), a missing game (404), the organiser removing themselves (409) and a user who isn't in the game (404), and checks nobody was removed. `completeGame` turns down a missing game, a game already completed and a game that hasn't started. | `e4086e0`, `1f14c5d`, `48fd00e`, `ca75e3d`. [`backend/tests/no-mock/game/`](../backend/tests/no-mock/game/) (`createGame`, `removePlayer`, `completeGame`) |
+| Testing.md has no test commit hash, coverage screenshots or end-to-end logs (Tests 2.3) | Section 2.1.2 gives the commit the tests ran at, sections 2.3–2.5 show the mock, no-mock and combined coverage reports and explain each line that isn't covered, and each use case in section 4.2.6 shows the log of a run where all 12 front-end tests passed on User A's emulator. | `c1e5d0a`, `d2355a5`. [`documentation/Testing.md`](Testing.md) |
+| Codacy screenshot shows the Code patterns page instead of the Issues page, and the 14% duplication is dismissed without evidence (Codacy 3.1, 3.2) | Codacy was run again at `68a6e27` after the remaining issues were fixed. Section 2 now shows that run's Overview and Issues pages, which have no unfixed issues, and says the duplication comes from the test files. | `68a6e27`, `c1e5d0a`. Section 2 of this document |
+
+- **Findings not acted on yet.** At commit [`73be059`](https://github.com/pawanpaddaeng/SportsNow_Project/commit/73be05991f0d477f5b2df2c88756525c3b096936) these are still open:
   1. **Finding:** Discover can wait up to 10 seconds for a location fix, longer than NFR 1's 5 seconds (C4).
-     - **Justification:** Not changed yet. The front-end NFR test now times Discover on the phone from the tap to the list, but it runs with a location fix available. Planned fix: shorten `CURRENT_FIX_TIMEOUT_MS` in `DeviceLocation.kt` so Discover fits in 5 seconds, falling back to the last known fix.
+     - **Justification:** Not changed yet. `CURRENT_FIX_TIMEOUT_MS` in `DeviceLocation.kt` is still 10 seconds. The wait only happens when the phone has no recent fix, and the front-end NFR test, which times Discover from the tap to the list, runs with a fix available. Planned fix: shorten the timeout so Discover fits in 5 seconds, falling back to the last known fix.
   2. **Finding:** `searchUsers` reads every user and compares their names in Node (C2).
      - **Justification:** Search also finds similar names, not only exact ones, so a name typed with a typo or still being typed is found ("pwa" finds "Pawan", see `backend/src/friend/search/nameMatch.ts`). MySQL can't score how similar two names are, and a SQL `LIKE` pre-filter would drop exactly those misspelled matches. Each search reads one row per user, which is small at the scale of this course project. If the number of users grows, a pre-filter on the first letters or a full-text index could narrow the rows first.
-  3. **Finding:** Missing Game edge-case tests: `createGame` validation (1 of 6), `removePlayer` errors and its mocked test, and `completeGame`'s `not_started`, `completed` and database failure (Tests 2.1, 2.5).
-     - **Justification:** Not written yet.
-  4. **Finding:** Testing.md has no test commit hash, coverage screenshots or end-to-end logs (Tests 2.3).
-     - **Justification:** Not added yet. Sections 2.1.2, 2.3 and 2.4 still say "To be added at CP2", and the end-to-end logs are added once the tests pass on User A's emulator.
-  5. **Finding:** The Codacy screenshot shows the Code patterns page instead of the Issues page, and the 14% duplication is dismissed without evidence (Codacy 3.1, 3.2).
-     - **Justification:** Not updated yet. Section 2 still shows the CP2 run at commit `7ba4248`. It will be replaced with a new run's Overview and Issues pages.
+  3. **Finding:** No mocked test for `removePlayer`, and no test where the database fails during `completeGame` (Tests 2.1, 2.5).
+     - **Justification:** Not written as their own tests. The other Game interfaces each have a mocked "Database fails" test that goes through the same error handling, and every Game folder is at 100% coverage in the combined run (Testing.md section 2.5), so no line of these two interfaces is left untested.
