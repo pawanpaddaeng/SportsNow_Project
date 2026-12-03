@@ -15,7 +15,7 @@
 
 ### 2.1. Commit Hash Where Codacy Ran
 
-`6c5ca1383a81a5f5ffbb05042c18b0c06a1ea170`
+`68a6e276158c003b3958ec13d6f95a39744f2807`
 
 ### 2.2. Unfixed Issues per Codacy Category
 

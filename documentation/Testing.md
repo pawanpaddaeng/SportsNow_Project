@@ -38,6 +38,8 @@
 | Dec 2, 2026 | 2.2, 4.1, 4.2 | The Friend System tests no longer need User B or a second emulator. `test9ReceiveFriendMessage` now sends Charlie Chatter's live message itself, over the server's chat WebSocket, with a token `scripts/run-e2e-user-b` makes in the backend container using the new `backend/tests/e2e/makeTestToken.ts`. The run steps in 4.2.3 now need only User A's emulator, the helper and the provided script, and say what Terminal 2 prints during the run. The tests also stop early, with the command to run, when the helper isn't running, and stop straight away when the app doesn't use the local back end. Section 4.2.2 now says only `GameChatTest`'s Receive Message test needs User B. |
 | Dec 2, 2026 | 2.1.3, 2.2, 4.1, 4.2 | All front-end E2E tests are now in `e2e/` and run with `scripts/run-frontend-e2e-tests`, with no manual tester or second device. Each game test class, like `FriendSystemTest`, keeps the SQL that saves and removes its data in its own file, which `scripts/run-e2e-user-b` runs, so `backend/tests/e2e/seedGameDiscovery.ts`, the organizer token argument and the hand-run seeded test steps are no longer used; `TestOrganizer` gets the organizer's token from the helper. Each test's data is saved before the app starts, and removed once after each test class's last test. `GameChatTest` keeps only what is particular to a game's chat, a live message from the organizer and a sent message reaching the organizer, in one test; `FriendSystemTest` covers View Messages and Use Case 1's 5a and 6a. The friend tests are combined into three (`test1SearchAndSendFriendRequest`, `test2AnswerFriendRequests`, `test3ChatWithFriend`) and My Games into one (`myGames_viewUpcomingGamesThenLeaveOne`), each running use cases that follow on from each other in the app. `createGame_noAddress_usesDroppedPin` is removed: Create Game 6a needs the Map API mocked. Discover Game's 2a test ends once 2a1 is checked. Removed "Setting Up User B's Emulator" and "Cleaning Up Docker"; section 4.2 is renumbered: Running the Tests is 4.2.2, Test Data 4.2.3 and Use Cases 4.2.4. |
 | Dec 2, 2026 | 4.1, 4.2 | The front-end E2E tests no longer change the back end directly, so they run against any back end, the local one or the deployed one. Each test sets up and cleans up its data through the back end's API as User A, with the token the app saved at sign in: User A's test games are made before the app starts and cancelled after the test, and User A's friendship with User B is reset. The other users are no longer saved test users: User B is again the manual tester's "Bea Tester" account on a second device, who does 9 steps, tagged B1 to B9 (and B0, only after a run that stopped part way). `scripts/run-e2e-user-b` no longer runs SQL or makes tokens: it only shows User B's steps with their tags, and the tests wait until each step shows on User A's side, with nothing to press. `FriendSystemTest` is now one test. `GamePlanningTest` keeps Edit and Cancel Game, and the new `GamePlanningWithUserBTest` runs Invite Friends, Reject Join Request, Accept Join Request and Remove Player with User B. `DiscoverGameTest`, `JoinGameTest`, `MyGamesTest` and `GameChatTest` are replaced by `GameDiscoveryTest`, where User B organizes the game at UBC. Join Game 4b is no longer tested, since a game can only start by waiting for its start time. `backend/tests/e2e/makeTestToken.ts` and `TestOrganizer` are removed. Added "Setting Up User B" and "User B's Steps"; section 4.2 is renumbered. |
+| Dec 2, 2026 | 2.1.3 | How to run the back-end interface tests now only covers starting MySQL in Docker and running `scripts/run-backend-interface-tests`. Running single test files with npx and running the tests inside the back-end container were removed, so there is one way to run them. |
+| Dec 2, 2026 | 2.5 | Explains why `src/index.ts`, `src/app.ts` and `src/core/config/env.ts` can't reach 100% coverage with the interface tests. |
 
 ---
 
@@ -716,13 +718,18 @@ The tests without mocks save messages straight in the `chat_messages` table, and
 
 ### 2.1.2. Commit Hash Where Tests Run
 
-`6c5ca1383a81a5f5ffbb05042c18b0c06a1ea170`
+`68a6e276158c003b3958ec13d6f95a39744f2807`
 
 ### 2.1.3. Explanation on How to Run the Tests
 
-The tests without mocks need MySQL, which runs in Docker. The tests with mocks don't use the database. The tests can run on your own computer with npm, or inside the back-end Docker container.
+The interface tests run with `scripts/run-backend-interface-tests`. The tests without mocks need MySQL, which runs in Docker; the tests with mocks don't use the database. `docker-compose.yml` makes MySQL reachable on `127.0.0.1:3307` (only from your own computer), and before the tests run, `backend/tests/setupEnv.ts` reads the database login from the root `.env` and connects to that port.
 
-**Setup (both ways)**
+**What you need**
+
+- Docker Desktop (Windows and macOS) or Docker Engine with Compose (Linux)
+- Node.js 24 and npm. The script installs the back-end packages itself the first time, if `backend/node_modules` doesn't exist yet.
+
+**Steps**
 
 1. **Clone the repository:**
    ```
@@ -730,75 +737,29 @@ The tests without mocks need MySQL, which runs in Docker. The tests with mocks d
    cd SportsNow_Project
    ```
 2. **Add the environment files:** copy `.env.example` to `.env` in the root folder and fill it in, and add `backend/.env` with `JWT_SECRET`.
-3. **Start Docker Desktop.** The first time MySQL starts, it creates the tables from `mysql/init/`.
-
-**Cleaning up Docker before and after the tests (both ways)**
-
-The database is kept in the Docker volume `mysql_data` between runs. Start and end each test run with an empty database, so a run that stopped early can't leave users behind (for example a "Duplicate entry ... uq_users_google_id" error), and the tables always match `mysql/init/`. `docker compose down -v` stops the containers and deletes the volume, so the next start creates the tables again.
-
-- **Before the tests**, from the root folder:
-  ```
-  docker compose down -v
-  ```
-- **After the tests**, from the root folder, instead of a plain `docker compose down`:
-  ```
-  docker compose down -v
-  ```
-
-This deletes everything in the database, including accounts made with the app. After it, User A signs up in the app again before the front-end tests (section 4.2).
-
-**Running the tests on your computer with npm**
-
-`docker-compose.yml` makes MySQL reachable from your own computer, on `127.0.0.1:3307` (only from that computer). Before the tests run, `backend/tests/setupEnv.ts` reads the database login from the root `.env` and connects to that port.
-
-1. **Install the back-end packages:**
-   ```
-   cd backend
-   npm install
-   cd ..
-   ```
-2. **Start a fresh test database** from the root folder, see "Cleaning up Docker" above:
+3. **Start Docker**, then **start a fresh test database** from the root folder:
    ```
    docker compose down -v
    docker compose up -d mysql-db
    ```
-3. **Run all the tests** from the root folder. The script runs the tests with mocks, then without mocks, then both together. Each run saves a coverage report in `backend/coverage/mock`, `backend/coverage/no-mock` and `backend/coverage/interface`.
-   - macOS / Linux: `./scripts/run-backend-interface-tests.sh`
-   - Windows: `.\scripts\run-backend-interface-tests.ps1`
+   `down -v` deletes the Docker volume `mysql_data` that keeps the database between runs, so MySQL starts empty and creates the tables from `mysql/init/`. Starting empty means a run that stopped early can't leave users behind (for example a "Duplicate entry ... uq_users_google_id" error), and the tables always match `mysql/init/`. Wait a few seconds for MySQL to finish starting before the next step.
+4. **Run the script** from the root folder:
+   - macOS / Linux:
+     ```
+     ./scripts/run-backend-interface-tests.sh
+     ```
+   - Windows (PowerShell):
+     ```
+     .\scripts\run-backend-interface-tests.ps1
+     ```
+     If Windows refuses to run it because of the execution policy, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first, in the same window.
 
-   Or run one set of tests from the `backend` folder:
-   - Tests with mocks: `npx jest tests/mock`
-   - Tests without mocks: `npx jest tests/no-mock`
-   - One component: `npx jest tests/no-mock/game` or `npx jest tests/mock/friend`
-   - The User component's tests: `npx jest tests/mock/user tests/no-mock/user`
-   - The Review component's tests: `npx jest tests/mock/review tests/no-mock/review tests/unit/review`
-   - The Message component's tests: `npx jest tests/mock/chat tests/no-mock/chat tests/unit/chat`
-   - One interface: `npx jest tests/no-mock/friend/searchUsers.test.ts`
-4. **Stop and empty the database** from the root folder when you're done:
+   The script runs the tests with mocks (`tests/mock/`), then without mocks (`tests/no-mock/`), then both together, and stops at the first set that fails. Each run saves a coverage report in `backend/coverage/mock`, `backend/coverage/no-mock` and `backend/coverage/interface`; open `index.html` in one to see it.
+5. **Stop and empty the database** from the root folder when you're done, instead of a plain `docker compose down`:
    ```
    docker compose down -v
    ```
-
-**Running the tests inside Docker**
-
-The back-end container reaches MySQL directly, so it doesn't need npm on your computer.
-
-1. **Start a fresh MySQL and the back end** from the root folder. The container copies the code when it is built, so run the second command again after changing a test.
-   ```
-   docker compose down -v
-   docker compose up -d --build mysql-db backend
-   ```
-2. **Run the tests** from the root folder:
-   - Tests with mocks: `docker compose exec backend npx jest tests/mock --coverageDirectory=coverage/mock`
-   - Tests without mocks: `docker compose exec backend npx jest tests/no-mock --coverageDirectory=coverage/no-mock`
-   - Both together: `docker compose exec backend npx jest tests/mock tests/no-mock --coverageDirectory=coverage/interface`
-   - One component or interface: `docker compose exec backend npx jest tests/no-mock/game` or `docker compose exec backend npx jest tests/no-mock/friend/searchUsers.test.ts`
-
-   The coverage reports are saved inside the container, in `/app/coverage/`.
-3. **Stop the containers and empty the database** when you're done:
-   ```
-   docker compose down -v
-   ```
+   This deletes everything in the database, including accounts made with the app. After it, User A signs up in the app again before the front-end tests (section 4.2).
 
 ### 2.2. GitHub Actions Configuration Location
 
@@ -817,6 +778,16 @@ The front-end E2E tests don't run in GitHub Actions, since they need an emulator
 ### 2.4. Jest Coverage Report Screenshots Without Mocks
 
 ![No Mock tests](images/no-mock-coverage.png)
+
+### 2.5. Jest Coverage Report Screenshots Mock + No-Mock
+
+![Interface tests](images/interface-coverage.png)
+
+Every folder is at 100% except `src` and `src/core/config`. The code no interface test can reach is in three files:
+
+- **[`src/index.ts`](../backend/src/index.ts) (none of it runs):** this is the server's entry point. It starts the HTTP server on `PORT`, the chat WebSocket on `WS_PORT` and the two reminder timers, and stops them on `SIGINT`/`SIGTERM`. The tests don't run it. They call `createApp()` from `app.ts` with Supertest, start the chat socket on their own ports, and start and stop the reminders themselves. Running `index.ts` in a test would open the real ports and leave timers running, and stopping it would mean sending the Jest process a signal that ends it.
+- **[`src/app.ts`](../backend/src/app.ts) (1 branch):** every line runs, but `import express from 'express'` compiles to TypeScript's `__importDefault` helper, which checks whether the package is an ES module. Express is a CommonJS package, so only one side of that check can ever run. The branch is in code the compiler writes, not in our code.
+- **[`src/core/config/env.ts`](../backend/src/core/config/env.ts) (2 lines and 4 branches):** this file reads the environment once, when the server loads. The two lines that can't run are its startup errors: the "Invalid PORT" / "Invalid WS_PORT" error at line 10, for a port that isn't a number from 1 to 65535, and the "is not set" error at line 27, for a missing `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` or `JWT_SECRET`. The four branches are the defaults used when a variable isn't set: `PORT` 3000, `WS_PORT` 8080, `MYSQL_HOST` `mysql-db` and `MYSQL_PORT` 3306. The tests always set every variable to a valid value (`tests/setupEnv.ts` and `tests/mock/mockEnv.ts`), since the server can't run without them. A bad or missing value only stops the server from starting, and no API request can cause that.
 
 ---
 
